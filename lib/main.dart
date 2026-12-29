@@ -302,8 +302,8 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'SQL-пароль')),
         ],
         const Divider(height: 28),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Шифрование соединения'), value: _encrypt, onChanged: (value) => setState(() { _encrypt = value; if (value) _allowLegacyTlsLogin = false; })),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Доверять сертификату сервера'), value: _trustCertificate, onChanged: (value) => setState(() { _trustCertificate = value; if (!value) _allowLegacyTlsLogin = false; })),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Шифрование соединения'), value: _encrypt, onChanged: (value) => setState(() { _encrypt = value; if (value) { _allowLegacyTlsLogin = false; _allowLegacyTds42 = false; } })),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Доверять сертификату сервера'), value: _trustCertificate, onChanged: (value) => setState(() { _trustCertificate = value; if (!value) { _allowLegacyTlsLogin = false; _allowLegacyTds42 = false; } })),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Альтернативный сетевой механизм (Managed SNI)'),
