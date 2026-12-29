@@ -148,22 +148,26 @@ internal static class Program
         {
             await connection.DisposeAsync();
             var isSqlConnectionFailure = error is SqlException || IsLegacyTlsLoginFailure(error);
-            if (!isSqlConnectionFailure ||
-                !args.TryGetProperty("allowLegacyTlsLogin", out var allowLegacy) ||
-                allowLegacy.ValueKind != JsonValueKind.True)
+            var allowLegacyTls = args.TryGetProperty("allowLegacyTlsLogin", out var allowTls) &&
+                                 allowTls.ValueKind == JsonValueKind.True;
+            var allowTds42 = args.TryGetProperty("allowLegacyTds42", out var allowTds) &&
+                             allowTds.ValueKind == JsonValueKind.True;
+            if (!isSqlConnectionFailure || (!allowLegacyTls && !allowTds42))
                 throw;
             if (builder.Encrypt)
                 throw new InvalidOperationException(
-                    "Legacy TLS login fallback is disabled when session encryption is requested.", error);
+                    "Legacy transport fallback is disabled when session encryption is requested.", error);
             if (!builder.TrustServerCertificate)
                 throw new InvalidOperationException(
-                    "Legacy TLS login fallback currently requires TrustServerCertificate=true.", error);
-            await ConnectWithFreeTdsAsync(args, authMode, host, port, database);
+                    "Legacy transport fallback currently requires TrustServerCertificate=true.", error);
+            await ConnectWithFreeTdsAsync(args, authMode, host, port, database,
+                allowLegacyTls, allowTds42);
         }
     }
 
     private static async Task ConnectWithFreeTdsAsync(
-        JsonElement args, string authMode, string host, int port, string database)
+        JsonElement args, string authMode, string host, int port, string database,
+        bool allowLegacyTls, bool allowTds42)
     {
         var connection = new FreeTdsConnection();
         try
@@ -171,7 +175,7 @@ internal static class Program
             await connection.ConnectAsync(
                 host, port, database, authMode,
                 GetString(args, "username"), GetString(args, "password"),
-                "Medialog Planning Type Switcher");
+                "Medialog Planning Type Switcher", allowLegacyTls, allowTds42);
             _legacyConnection = connection;
             _usedLegacyTlsLogin = true;
         }
