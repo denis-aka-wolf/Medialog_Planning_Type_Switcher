@@ -46,6 +46,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private const int SybNText = 99;
     private const int SybUnique = 36;
     private const int SybXml = 241;
+    private const int SybUdt = 240;
     private const int SybBigDateTime = 187;
     private const int SybBigTime = 188;
     private const int SetUser = 2;
@@ -357,6 +358,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             case SybImage:
             case SybBinary:
             case SybVarBinary:
+            case SybUdt:
                 return Convert.ToBase64String(bytes);
             case SybChar:
             case SybVarchar:
