@@ -53,12 +53,15 @@ internal static class Program
             case "query":
                 return await QueryAsync(args);
             case "serverInfo":
-                return await QueryAsync(JsonDocument.Parse("""
+            {
+                using var document = JsonDocument.Parse("""
                     {"sql":"SELECT DB_NAME() AS databaseName,
                     CAST(SERVERPROPERTY('ProductVersion') AS varchar(50)) AS productVersion,
                     CAST(SERVERPROPERTY('ProductLevel') AS varchar(50)) AS productLevel,
                     CAST(SERVERPROPERTY('Edition') AS varchar(100)) AS edition"}
-                    """).RootElement);
+                    """);
+                return await QueryAsync(document.RootElement);
+            }
             case "close":
                 await CloseAsync();
                 return new { closed = true };
@@ -139,7 +142,7 @@ internal static class Program
             foreach (var property in parameters.EnumerateObject())
             {
                 var name = property.Name.StartsWith('@') ? property.Name : "@" + property.Name;
-                var value = property.Value.ValueKind switch
+                object? value = property.Value.ValueKind switch
                 {
                     JsonValueKind.String => property.Value.GetString(),
                     JsonValueKind.Number when property.Value.TryGetInt64(out var number) => number,
