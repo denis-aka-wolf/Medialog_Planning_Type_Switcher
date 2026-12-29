@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 void main(List<String> arguments) {
@@ -148,7 +150,6 @@ class LaunchArgumentsPage extends StatelessWidget {
                             _ArgumentRow(
                               name: key,
                               value: parsed[key],
-                              requiredArgument: true,
                             ),
                           const Divider(height: 28),
                           Row(
@@ -220,12 +221,10 @@ class _ArgumentRow extends StatelessWidget {
   const _ArgumentRow({
     required this.name,
     required this.value,
-    required this.requiredArgument,
   });
 
   final String name;
   final String? value;
-  final bool requiredArgument;
 
   @override
   Widget build(BuildContext context) {
