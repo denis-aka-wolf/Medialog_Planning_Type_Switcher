@@ -10,6 +10,11 @@ https://www.freetds.org/files/stable/freetds-1.5.16.tar.bz2
 SHA-256:
 bc4c8264e8656180eb53e7b08ffcdfca902ceab2dfc6b5c4ef4b2394a263ec42
 
+Pinned Windows x64 DB-Library binary source:
+https://github.com/Aksoyhlc/mssql_native/blob/bf3c9389486a9322c0a95e2bad6c10a21612c1ab/windows/vendor/freetds/bin/sybdb.dll
+Git blob id:
+63b53c9d1833b1c0bc1c57f3981e217852aa38e0
+
 The Windows DB-Library binary includes a source-level change in FreeTDS src/dblib/bcp.c.
 The exact corresponding replacement source file is distributed at:
 FreeTDS-source-patches/bcp.c
