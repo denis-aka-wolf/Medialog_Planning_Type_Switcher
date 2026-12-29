@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -13,6 +15,38 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private const int SybImage = 34;
     private const int SybBinary = 45;
     private const int SybVarBinary = 37;
+    private const int SybIntN = 38;
+    private const int SybVarchar = 39;
+    private const int SybMsDate = 40;
+    private const int SybMsTime = 41;
+    private const int SybMsDateTime2 = 42;
+    private const int SybMsDateTimeOffset = 43;
+    private const int SybInt1 = 48;
+    private const int SybDate = 49;
+    private const int SybBit = 50;
+    private const int SybTime = 51;
+    private const int SybInt2 = 52;
+    private const int SybInt4 = 56;
+    private const int SybDateTime4 = 58;
+    private const int SybReal = 59;
+    private const int SybMoney = 60;
+    private const int SybDateTime = 61;
+    private const int SybFloat8 = 62;
+    private const int SybInt8 = 127;
+    private const int SybNumeric = 108;
+    private const int SybDecimal = 106;
+    private const int SybFloatN = 109;
+    private const int SybMoneyN = 110;
+    private const int SybDateTimeN = 111;
+    private const int SybMoney4 = 122;
+    private const int SybNVarChar = 103;
+    private const int SybBitN = 104;
+    private const int SybNChar = 239;
+    private const int SybNText = 99;
+    private const int SybUnique = 36;
+    private const int SybXml = 241;
+    private const int SybBigDateTime = 187;
+    private const int SybBigTime = 188;
     private const int SetUser = 2;
     private const int SetPassword = 3;
     private const int SetApplication = 5;
@@ -250,31 +284,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                             throw new InvalidOperationException(
                                 $"FreeTDS returned an invalid value length ({length}) for {columnNames[column]}.");
 
-                        if (columnTypes[column] is SybImage or SybBinary or SybVarBinary)
-                        {
-                            var binary = new byte[length];
-                            if (length > 0) Marshal.Copy(data, binary, 0, length);
-                            row[columnNames[column]] = Convert.ToBase64String(binary);
-                            continue;
-                        }
-
-                        var capacity = Math.Clamp(length * 4 + 256, 4096, 16 * 1024 * 1024);
-                        var converted = Marshal.AllocHGlobal(capacity);
-                        try
-                        {
-                            var convertedLength = Native.dbconvert(
-                                _dbProcess, columnTypes[column], data, length,
-                                SybChar, converted, capacity);
-                            if (convertedLength < 0 || convertedLength > capacity)
-                                throw Error($"FreeTDS could not convert column {columnNames[column]} to text.");
-                            var bytes = new byte[convertedLength];
-                            if (convertedLength > 0) Marshal.Copy(converted, bytes, 0, convertedLength);
-                            row[columnNames[column]] = Encoding.UTF8.GetString(bytes).TrimEnd('\0');
-                        }
-                        finally
-                        {
-                            Marshal.FreeHGlobal(converted);
-                        }
+                        row[columnNames[column]] = ReadColumnValue(
+                            columnTypes[column], data, length, columnNames[column]);
                     }
                     rows.Add(row);
                     if (rows.Count > 250000)
@@ -287,6 +298,144 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         finally
         {
             Marshal.FreeHGlobal(command);
+        }
+    }
+
+    private object? ReadColumnValue(int type, IntPtr data, int length, string columnName)
+    {
+        if (type is SybDateTime or SybDateTime4 or SybDateTimeN or
+            SybDate or SybTime or SybMsDate or SybMsTime or
+            SybMsDateTime2 or SybMsDateTimeOffset or SybBigDateTime or SybBigTime)
+            return ReadDateValue(type, data, columnName);
+
+        var bytes = new byte[length];
+        if (length > 0) Marshal.Copy(data, bytes, 0, length);
+
+        switch (type)
+        {
+            case SybInt1:
+                return bytes.Length == 1 ? bytes[0] : ConvertColumnToText(type, data, length, columnName);
+            case SybInt2:
+                return bytes.Length == 2 ? BinaryPrimitives.ReadInt16LittleEndian(bytes) : ConvertColumnToText(type, data, length, columnName);
+            case SybInt4:
+                return bytes.Length == 4 ? BinaryPrimitives.ReadInt32LittleEndian(bytes) : ConvertColumnToText(type, data, length, columnName);
+            case SybInt8:
+                return bytes.Length == 8 ? BinaryPrimitives.ReadInt64LittleEndian(bytes) : ConvertColumnToText(type, data, length, columnName);
+            case SybIntN:
+                return bytes.Length switch
+                {
+                    1 => bytes[0],
+                    2 => BinaryPrimitives.ReadInt16LittleEndian(bytes),
+                    4 => BinaryPrimitives.ReadInt32LittleEndian(bytes),
+                    8 => BinaryPrimitives.ReadInt64LittleEndian(bytes),
+                    _ => ConvertColumnToText(type, data, length, columnName)
+                };
+            case SybBit:
+            case SybBitN:
+                return bytes.Length > 0 && bytes[0] != 0;
+            case SybReal:
+                return bytes.Length == 4
+                    ? BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(bytes))
+                    : ConvertColumnToText(type, data, length, columnName);
+            case SybFloat8:
+                return bytes.Length == 8
+                    ? BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(bytes))
+                    : ConvertColumnToText(type, data, length, columnName);
+            case SybFloatN:
+                return bytes.Length switch
+                {
+                    4 => BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(bytes)),
+                    8 => BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(bytes)),
+                    _ => ConvertColumnToText(type, data, length, columnName)
+                };
+            case SybImage:
+            case SybBinary:
+            case SybVarBinary:
+                return Convert.ToBase64String(bytes);
+            case SybChar:
+            case SybVarchar:
+            case SybNChar:
+            case SybNVarChar:
+            case SybText:
+            case SybNText:
+                return Encoding.UTF8.GetString(bytes).TrimEnd('\0');
+            case SybDecimal:
+            case SybNumeric:
+            case SybMoney:
+            case SybMoney4:
+            case SybMoneyN:
+            {
+                var text = ConvertColumnToText(type, data, length, columnName);
+                return decimal.TryParse(text, NumberStyles.Number | NumberStyles.AllowExponent,
+                    CultureInfo.InvariantCulture, out var number) ? number : text;
+            }
+            case SybUnique:
+            case SybXml:
+            default:
+                return ConvertColumnToText(type, data, length, columnName);
+        }
+    }
+
+    private string ConvertColumnToText(int type, IntPtr data, int length, string columnName)
+    {
+        var capacity = Math.Clamp(length * 4 + 256, 4096, 16 * 1024 * 1024);
+        var converted = Marshal.AllocHGlobal(capacity);
+        try
+        {
+            var convertedLength = Native.dbconvert(
+                _dbProcess, type, data, length, SybChar, converted, capacity);
+            if (convertedLength < 0 || convertedLength > capacity)
+                throw Error($"FreeTDS could not convert column {columnName} to text.");
+            var bytes = new byte[convertedLength];
+            if (convertedLength > 0) Marshal.Copy(converted, bytes, 0, convertedLength);
+            return Encoding.UTF8.GetString(bytes).TrimEnd('\0');
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(converted);
+        }
+    }
+
+    private string ReadDateValue(int type, IntPtr data, string columnName)
+    {
+        const int fields = 12;
+        var record = Marshal.AllocHGlobal(fields * sizeof(int));
+        try
+        {
+            if (Native.dbanydatecrack(_dbProcess, record, type, data) != Succeed)
+                throw Error($"FreeTDS could not decode date/time column {columnName}.");
+            int Field(int index) => Marshal.ReadInt32(record, index * sizeof(int));
+
+            var year = Field(0);
+            var month = Field(2);
+            var day = Field(3);
+            var hour = Field(7);
+            var minute = Field(8);
+            var second = Field(9);
+            var nanosecond = Field(10);
+            var timezoneOffsetMinutes = Field(11);
+            var date = new DateTime(year, month, day, hour, minute, second,
+                DateTimeKind.Unspecified).AddTicks(nanosecond / 100);
+
+            if (type is SybDate or SybMsDate)
+                return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (type is SybTime or SybMsTime or SybBigTime)
+            {
+                var time = new TimeSpan(
+                    hour * TimeSpan.TicksPerHour +
+                    minute * TimeSpan.TicksPerMinute +
+                    second * TimeSpan.TicksPerSecond +
+                    nanosecond / 100);
+                return time.ToString("c", CultureInfo.InvariantCulture);
+            }
+            if (type == SybMsDateTimeOffset)
+                return new DateTimeOffset(date, TimeSpan.FromMinutes(timezoneOffsetMinutes))
+                    .ToString("O", CultureInfo.InvariantCulture);
+            return date.ToString("O", CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(record);
         }
     }
 
@@ -623,6 +772,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         internal static extern IntPtr dbdata(IntPtr dbProcess, int column);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbdatlen(IntPtr dbProcess, int column);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int dbanydatecrack(IntPtr dbProcess, IntPtr record, int type, IntPtr data);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbconvert(IntPtr dbProcess, int sourceType,
             IntPtr source, int sourceLength, int destinationType,
