@@ -12,6 +12,7 @@ class SqlServerSettings {
     this.trustServerCertificate = true,
     this.useManagedNetworkingOnWindows = false,
     this.allowLegacyTlsLogin = false,
+    this.allowLegacyTds42 = false,
   });
 
   final String host;
@@ -35,6 +36,9 @@ class SqlServerSettings {
   /// Explicitly permits FreeTDS to negotiate legacy TLS 1.0 during login only.
   /// Disabled by default and incompatible with Encrypt=true.
   final bool allowLegacyTlsLogin;
+  /// Explicitly permits a TDS 4.2 login for SQL Server 6.x-era servers.
+  /// TDS 4.2 has no TLS-protected login packet and lacks modern data types.
+  final bool allowLegacyTds42;
 
   Map<String, Object?> toBridgeArguments() => {
     'host': tcpHost,
@@ -49,5 +53,6 @@ class SqlServerSettings {
     'trustServerCertificate': trustServerCertificate,
     'useManagedNetworkingOnWindows': useManagedNetworkingOnWindows,
     'allowLegacyTlsLogin': allowLegacyTlsLogin,
+    'allowLegacyTds42': allowLegacyTds42,
   };
 }
