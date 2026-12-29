@@ -65,6 +65,13 @@ flutter analyze
 if ($LASTEXITCODE -ne 0) { throw "flutter analyze failed." }
 
 Write-Host ""
+Write-Host "==> Remove stale Windows CMake build directory"
+$WindowsBuild = Join-Path $RepoRoot "build\\windows"
+if (Test-Path $WindowsBuild) {
+    Remove-Item -LiteralPath $WindowsBuild -Recurse -Force
+}
+
+Write-Host ""
 Write-Host "==> Build Windows release"
 flutter build windows --release
 if ($LASTEXITCODE -ne 0) { throw "Flutter release build failed." }
