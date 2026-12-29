@@ -76,15 +76,20 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             if (_dbProcess == IntPtr.Zero) return "";
             return Native.dbtds(_dbProcess) switch
             {
-                0x402 => "4.2",
-                0x500 => "5.0",
-                0x700 => "7.0",
-                0x701 => "7.1",
-                0x702 => "7.2",
-                0x703 => "7.3",
-                0x704 => "7.4",
-                0x800 => "8.0",
-                var value => $"0x{value:X}"
+                1 => "2.0",
+                2 => "3.4",
+                3 => "4.0",
+                4 => "4.2",
+                5 => "4.6",
+                6 => "4.9.5",
+                7 => "5.0",
+                8 => "7.0",
+                9 => "7.1",
+                10 => "7.2",
+                11 => "7.3",
+                12 => "7.4",
+                13 => "8.0",
+                var value => $"unknown ({value})"
             };
         }
     }
@@ -181,8 +186,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                     throw new InvalidOperationException($"Unsupported authentication mode: {authMode}");
                 }
 
-                if (attempt.Version.HasValue &&
-                    Native.dbsetlversion(login, attempt.Version.Value) != Succeed)
+                var requestedVersion = attempt.Version ?? 0;
+                if (Native.dbsetversion(requestedVersion) != Succeed)
                     throw Error($"FreeTDS rejected {attempt.Name}.");
 
                 var serverName = host.Contains(':') && !host.StartsWith("[", StringComparison.Ordinal)
@@ -746,7 +751,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlbool(IntPtr login, int value, int which);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern int dbsetlversion(IntPtr login, byte version);
+        internal static extern int dbsetversion(int version);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlogintime(int seconds);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
