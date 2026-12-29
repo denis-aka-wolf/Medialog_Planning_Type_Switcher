@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 
 void main(List<String> arguments) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -150,7 +151,6 @@ class LaunchArgumentsPage extends StatelessWidget {
                                 '${arguments.length}',
                                 style: const TextStyle(
                                   color: Color(0xFF687586),
-                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
                             ],
