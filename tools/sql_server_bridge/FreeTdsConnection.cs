@@ -321,7 +321,15 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             try { Native.dbsetifile(configPointer); }
             finally { Marshal.FreeHGlobal(configPointer); }
             if (Native.dbinit() != Succeed)
+            {
+                if (_configDirectory is not null)
+                {
+                    try { Directory.Delete(_configDirectory, recursive: true); }
+                    catch { }
+                    _configDirectory = null;
+                }
                 throw new InvalidOperationException("FreeTDS dbinit() failed.");
+            }
             Native.dberrhandle(Marshal.GetFunctionPointerForDelegate(ErrorCallback));
             Native.dbmsghandle(Marshal.GetFunctionPointerForDelegate(MessageCallback));
             _runtimeLegacyTlsLogin = allowLegacyTlsLogin;
