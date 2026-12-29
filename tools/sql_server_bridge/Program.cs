@@ -14,6 +14,8 @@ internal static class Program
     private static SqlConnection? _connection;
     private static FreeTdsConnection? _legacyConnection;
     private static bool _usedLegacyTlsLogin;
+    private static SqlTransaction? _transaction;
+    private static bool _legacyTransactionOpen;
 
     static Program() => Console.SetOut(Console.Error);
 
@@ -54,6 +56,15 @@ internal static class Program
                 return new { connected = true, transport = _usedLegacyTlsLogin ? "FreeTDS" : "Microsoft.Data.SqlClient", usedLegacyTlsLogin = _usedLegacyTlsLogin };
             case "query":
                 return await QueryAsync(args);
+            case "beginTransaction":
+                await BeginTransactionAsync();
+                return new { transactionOpen = true };
+            case "commitTransaction":
+                await CommitTransactionAsync();
+                return new { transactionOpen = false };
+            case "rollbackTransaction":
+                await RollbackTransactionAsync();
+                return new { transactionOpen = false };
             case "serverInfo":
             {
                 using var document = JsonDocument.Parse("""
@@ -157,8 +168,7 @@ internal static class Program
             await connection.ConnectAsync(
                 host, port, database, authMode,
                 GetString(args, "username"), GetString(args, "password"),
-                GetString(args, "applicationName") ?? "Medialog Planning Type Switcher",
-                RequiredString(args, "legacyTlsConfigPath"));
+                "Medialog Planning Type Switcher");
             _legacyConnection = connection;
             _usedLegacyTlsLogin = true;
         }
@@ -196,6 +206,7 @@ internal static class Program
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
         command.CommandTimeout = 30;
+        command.Transaction = _transaction;
 
         if (args.TryGetProperty("parameters", out var parameters) &&
             parameters.ValueKind == JsonValueKind.Object)
@@ -238,13 +249,71 @@ internal static class Program
         _ => value
     };
 
+    private static async Task BeginTransactionAsync()
+    {
+        if (_transaction is not null || _legacyTransactionOpen)
+            throw new InvalidOperationException("A transaction is already active.");
+        if (_legacyConnection is not null)
+        {
+            await _legacyConnection.QueryAsync("BEGIN TRANSACTION", default);
+            _legacyTransactionOpen = true;
+            return;
+        }
+        var connection = _connection
+            ?? throw new InvalidOperationException("SQL Server is not connected.");
+        _transaction = await connection.BeginTransactionAsync();
+    }
+
+    private static async Task CommitTransactionAsync()
+    {
+        if (_legacyTransactionOpen)
+        {
+            await _legacyConnection!.QueryAsync("COMMIT TRANSACTION", default);
+            _legacyTransactionOpen = false;
+            return;
+        }
+        var transaction = _transaction
+            ?? throw new InvalidOperationException("No transaction is active.");
+        _transaction = null;
+        await transaction.CommitAsync();
+        await transaction.DisposeAsync();
+    }
+
+    private static async Task RollbackTransactionAsync()
+    {
+        if (_legacyTransactionOpen)
+        {
+            await _legacyConnection!.QueryAsync("ROLLBACK TRANSACTION", default);
+            _legacyTransactionOpen = false;
+            return;
+        }
+        var transaction = _transaction;
+        if (transaction is null)
+            throw new InvalidOperationException("No transaction is active.");
+        _transaction = null;
+        await transaction.RollbackAsync();
+        await transaction.DisposeAsync();
+    }
+
     private static async Task CloseAsync()
     {
+        if (_transaction is not null)
+        {
+            try { await RollbackTransactionAsync(); }
+            catch { _transaction = null; }
+        }
+        if (_legacyTransactionOpen)
+        {
+            try { await RollbackTransactionAsync(); }
+            catch { _legacyTransactionOpen = false; }
+        }
         var connection = _connection;
         var legacy = _legacyConnection;
         _connection = null;
         _legacyConnection = null;
         _usedLegacyTlsLogin = false;
+        _transaction = null;
+        _legacyTransactionOpen = false;
         if (connection is not null) await connection.DisposeAsync();
         if (legacy is not null) await legacy.DisposeAsync();
     }
