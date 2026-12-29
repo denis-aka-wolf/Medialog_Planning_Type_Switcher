@@ -78,8 +78,13 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                CAST(SERVERPROPERTY('ProductLevel') AS varchar(50)) AS productLevel,
                CAST(SERVERPROPERTY('Edition') AS varchar(100)) AS edition
       ''');
-      final info = rows.isEmpty ? 'Соединение установлено.' : rows.first.entries
+      final serverDetails = rows.isEmpty ? 'Соединение установлено.' : rows.first.entries
           .map((entry) => '${entry.key}: ${entry.value ?? '—'}').join('\n');
+      final transport = connectionInfo['transport']?.toString() ?? 'неизвестен';
+      final legacyTls = connectionInfo['usedLegacyTlsLogin'] == true
+          ? '\nИспользован устаревший TLS login handshake.'
+          : '';
+      final info = 'Транспорт: $transport$legacyTls\n$serverDetails';
       final old = _bridge;
       _bridge = bridge;
       bridge = null;
