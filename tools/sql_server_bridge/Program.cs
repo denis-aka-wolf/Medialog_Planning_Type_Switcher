@@ -149,12 +149,13 @@ internal static class Program
         catch (Exception error)
         {
             await connection.DisposeAsync();
-            var isSqlConnectionFailure = error is SqlException || IsLegacyTlsLoginFailure(error);
             var allowLegacyTls = args.TryGetProperty("allowLegacyTlsLogin", out var allowTls) &&
                                  allowTls.ValueKind == JsonValueKind.True;
             var allowTds42 = args.TryGetProperty("allowLegacyTds42", out var allowTds) &&
                              allowTds.ValueKind == JsonValueKind.True;
-            if (!isSqlConnectionFailure || (!allowLegacyTls && !allowTds42))
+            var legacyTlsFailure = allowLegacyTls && IsLegacyTlsLoginFailure(error);
+            var legacyTdsFailure = allowTds42 && error is SqlException;
+            if (!legacyTlsFailure && !legacyTdsFailure)
                 throw;
             if (builder.Encrypt)
                 throw new InvalidOperationException(
