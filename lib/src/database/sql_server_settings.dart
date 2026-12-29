@@ -16,13 +16,20 @@ class SqlServerSettings {
   final int port;
   final String database;
   final SqlServerAuthentication authentication;
+
+  /// SQL Browser instance discovery is intentionally not used by the bridge.
+  /// A named-instance suffix is removed; configure its TCP port explicitly.
+  String get tcpHost {
+    final separator = host.indexOf(r'\\');
+    return separator < 0 ? host : host.substring(0, separator);
+  }
   final String username;
   final String password;
   final bool encrypt;
   final bool trustServerCertificate;
 
   Map<String, Object?> toBridgeArguments() => {
-    'host': host,
+    'host': tcpHost,
     'port': port,
     'database': database,
     'authMode': authentication == SqlServerAuthentication.sqlServer
