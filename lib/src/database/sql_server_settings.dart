@@ -10,6 +10,7 @@ class SqlServerSettings {
     this.password = '',
     this.encrypt = false,
     this.trustServerCertificate = true,
+    this.useManagedNetworkingOnWindows = false,
   });
 
   final String host;
@@ -27,6 +28,9 @@ class SqlServerSettings {
   final String password;
   final bool encrypt;
   final bool trustServerCertificate;
+  /// Uses Microsoft.Data.SqlClient Managed SNI instead of its default Windows networking stack.
+  /// This is not a legacy TLS 1.0/1.1 fallback.
+  final bool useManagedNetworkingOnWindows;
 
   Map<String, Object?> toBridgeArguments() => {
     'host': tcpHost,
@@ -39,5 +43,6 @@ class SqlServerSettings {
     if (authentication == SqlServerAuthentication.sqlServer) 'password': password,
     'encrypt': encrypt,
     'trustServerCertificate': trustServerCertificate,
+    'useManagedNetworkingOnWindows': useManagedNetworkingOnWindows,
   };
 }
