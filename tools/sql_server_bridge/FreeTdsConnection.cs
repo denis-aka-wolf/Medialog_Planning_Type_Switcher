@@ -34,6 +34,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private IntPtr _dbProcess;
     private bool _disposed;
 
+    public bool UsedTds42 { get; private set; }
+
     public static string VerifyRuntime()
     {
         var probe = new FreeTdsConnection();
@@ -143,7 +145,10 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                 }
 
                 if (_dbProcess != IntPtr.Zero)
+                {
+                    UsedTds42 = attempt.Version == 3;
                     return Task.CompletedTask;
+                }
             }
             finally
             {
