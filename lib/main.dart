@@ -234,6 +234,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
   SqlServerAuthentication _authentication = SqlServerAuthentication.windowsCurrent;
   bool _encrypt = false;
   bool _trustCertificate = true;
+  bool _useManagedNetworking = false;
 
   @override
   void dispose() {
@@ -255,6 +256,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
       host: _server.text.trim(), database: _database.text.trim(), port: port,
       authentication: _authentication, username: _username.text, password: _password.text,
       encrypt: _encrypt, trustServerCertificate: _trustCertificate,
+      useManagedNetworkingOnWindows: _useManagedNetworking,
     ));
   }
 
@@ -290,6 +292,13 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
         const Divider(height: 28),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Шифрование соединения'), value: _encrypt, onChanged: (value) => setState(() => _encrypt = value)),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Доверять сертификату сервера'), value: _trustCertificate, onChanged: (value) => setState(() => _trustCertificate = value)),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Альтернативный сетевой механизм (Managed SNI)'),
+          subtitle: const Text('Переключает сетевую реализацию Microsoft.Data.SqlClient. Не включает TLS 1.0/1.1.', style: TextStyle(fontSize: 11)),
+          value: _useManagedNetworking,
+          onChanged: (value) => setState(() => _useManagedNetworking = value),
+        ),
         const SizedBox(height: 8),
         const Text('Параметр user из Automedi является логином пользователя приложения, а не SQL-логином.', style: TextStyle(color: Color(0xFF687586), fontSize: 12)),
       ])),
