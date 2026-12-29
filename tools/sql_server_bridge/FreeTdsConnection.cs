@@ -339,10 +339,10 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             return (preferredDirectory, preferredPath, preferredPath);
 
         var buffer = new StringBuilder(32768);
-        var length = GetShortPathName(preferredPath, buffer, (uint)buffer.Capacity);
+        var length = GetShortPathName(preferredDirectory, buffer, (uint)buffer.Capacity);
         if (length > 0 && length < buffer.Capacity)
         {
-            var shortPath = buffer.ToString();
+            var shortPath = Path.Combine(buffer.ToString(), "freetds.conf");
             if (shortPath.All(character => character <= 0x7f))
                 return (preferredDirectory, preferredPath, shortPath);
         }
