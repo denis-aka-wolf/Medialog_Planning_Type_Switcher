@@ -31,9 +31,16 @@ All SQL Server communication is routed through this bridge using a JSON Lines pr
 
 The current development stage implements bridge startup, SQL Server authentication (current Windows identity or SQL Server login), parameterized read-only queries, server diagnostics, and clean shutdown. Record modification is not enabled.
 
-The connection dialog exposes the optional Managed SNI switch. It selects the alternate Windows networking implementation built into Microsoft.Data.SqlClient and is passed to the bridge before a connection is opened. It does not enable TLS 1.0/1.1 and is not a legacy TLS fallback.
+The connection dialog exposes two independent compatibility controls:
 
-Legacy TLS compatibility remains unimplemented. It requires a bridge-hosted FreeTDS transport, including its native dependencies and a bridge-side implementation of authentication, query execution, result decoding, and transaction behavior. Do not treat old-TLS compatibility as available until that transport is implemented and tested against legacy servers.
+- Managed SNI selects the alternate Windows networking implementation built into Microsoft.Data.SqlClient. It does not enable TLS 1.0/1.1.
+- Legacy TLS login compatibility is disabled by default. Only when explicitly enabled, and only after the Microsoft provider reports the SSL Provider socket-reset error 10054, the bridge retries through its bundled FreeTDS DB-Library transport. The fallback is refused when Encrypt=true or TrustServerCertificate=false.
+
+The FreeTDS transport lives inside the SQL Bridge process. It supports SQL Server authentication and current-process Windows integrated authentication, executes SQL commands through DB-Library, decodes result sets, and supports transaction begin/commit/rollback. The Flutter application still uses only the JSON Lines bridge protocol and does not load a Dart SQL driver.
+
+The fallback config permits TLS 1.0 and lowers OpenSSL's cipher security level for the legacy login handshake. It sets session encryption to off, so the established session remains unencrypted unless the server forces encryption. This is a compatibility escape hatch, not a security upgrade. Prefer updating the SQL Server TLS stack. No claim is made that every historical SQL Server release has been tested.
+
+The build script downloads a pinned x64 FreeTDS DB-Library and its corresponding source license, verifies the binary's Git object id and the source archive SHA-256, then load-tests the native library from the published bridge before assembling the release. The native DLL and license are included under the release's `native` directory.
 
 ## Build requirements
 
