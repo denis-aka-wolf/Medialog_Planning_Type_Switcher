@@ -129,10 +129,10 @@ if (-not (Test-Path $ReleaseMain)) {
 if (-not (Test-Path $ReleaseBridge)) {
     throw "Release verification failed: SQL Bridge executable is missing."
 }
-if (-not (Test-Path (Join-Path $ReleaseOutput "native\\sybdb.dll"))) {
+if (-not (Test-Path (Join-Path $ReleaseNative "sybdb.dll"))) {
     throw "Release verification failed: FreeTDS sybdb.dll is missing."
 }
-if (-not (Test-Path (Join-Path $ReleaseOutput "native\\FreeTDS-COPYING.LIB.txt"))) {
+if (-not (Test-Path (Join-Path $ReleaseNative "FreeTDS-COPYING.LIB.txt"))) {
     throw "Release verification failed: FreeTDS LGPL license text is missing."
 }
 if ((Get-Item -LiteralPath $ReleaseMain).Length -le 0 -or
