@@ -44,13 +44,14 @@ The FreeTDS transport lives inside the SQL Bridge process. It supports SQL Serve
 
 The TLS compatibility option permits TLS 1.0 and lowers OpenSSL's cipher security level in the FreeTDS process. If the server forces session encryption, the negotiated TLS policy can also affect that encrypted session. The separate TDS 4.2 option permits a protocol whose login packet is not TLS-protected and which has fewer data types than TDS 7.x. TDS 4.2 sessions have no TLS protection. These are compatibility escape hatches, not security upgrades. Prefer updating the SQL Server TLS stack. No claim is made that every historical SQL Server release has been tested.
 
-The build script downloads a pinned x64 FreeTDS DB-Library and its corresponding source license, verifies the binary's Git object id and the source archive SHA-256, then load-tests the native library from the published bridge before assembling the release. The native DLL and license are included under the release's `native` directory.
+The build script downloads a pinned x64 FreeTDS DB-Library and its corresponding source license, verifies the binary's Git object id and the source archive SHA-256, then load-tests the native library from the published bridge before assembling the release. The native DLL, corresponding FreeTDS source replacement file, OpenSSL license, FreeTDS license and third-party notices are included under the release's `native` directory.
 
 ## Build requirements
 
 - Flutter SDK with Windows desktop support
 - Visual Studio with the Desktop development with C++ workload
 - .NET 10 SDK (used at build time only)
+- Internet access for the first release build and Windows `tar.exe` to extract the FreeTDS license (included on current Windows versions)
 
 Build the release:
 
