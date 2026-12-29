@@ -10,6 +10,9 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private const int Row = -1;
     private const int NoMoreRows = -2;
     private const int SybChar = 47;
+    private const int SybImage = 34;
+    private const int SybBinary = 45;
+    private const int SybVarBinary = 37;
     private const int SetUser = 2;
     private const int SetPassword = 3;
     private const int SetApplication = 5;
@@ -196,6 +199,14 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                         if (length < 0 || length > 16 * 1024 * 1024)
                             throw new InvalidOperationException(
                                 $"FreeTDS returned an invalid value length ({length}) for {columnNames[column]}.");
+
+                        if (columnTypes[column] is SybImage or SybBinary or SybVarBinary)
+                        {
+                            var binary = new byte[length];
+                            if (length > 0) Marshal.Copy(data, binary, 0, length);
+                            row[columnNames[column]] = Convert.ToBase64String(binary);
+                            continue;
+                        }
 
                         var capacity = Math.Clamp(length * 4 + 256, 4096, 16 * 1024 * 1024);
                         var converted = Marshal.AllocHGlobal(capacity);
