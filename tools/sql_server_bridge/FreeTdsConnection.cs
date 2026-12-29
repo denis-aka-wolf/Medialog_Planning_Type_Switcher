@@ -302,12 +302,10 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                 _resolverSet = true;
             }
 
-            var configId = Guid.NewGuid().ToString("N");
-            _configDirectory = Path.Combine(Path.GetTempPath(),
-                "Medialog.SqlBridge", configId);
-            Directory.CreateDirectory(_configDirectory);
-            var configPath = Path.Combine(_configDirectory, "freetds.conf");
-            var nativeConfigPath = GetDbLibraryPath(configPath);
+            var configPaths = CreateDbLibraryConfigPath(Guid.NewGuid().ToString("N"));
+            _configDirectory = configPaths.Directory;
+            var configPath = configPaths.FilePath;
+            var nativeConfigPath = configPaths.NativePath;
             var config = new StringBuilder()
                 .AppendLine("[global]")
                 .AppendLine("    tds version = auto");
@@ -331,17 +329,22 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         }
     }
 
-    private static string GetDbLibraryPath(string path)
+    private static (string Directory, string FilePath, string NativePath)
+        CreateDbLibraryConfigPath(string id)
     {
-        if (path.All(character => character <= 0x7f)) return path;
+        var preferredDirectory = Path.Combine(Path.GetTempPath(), "Medialog.SqlBridge", id);
+        Directory.CreateDirectory(preferredDirectory);
+        var preferredPath = Path.Combine(preferredDirectory, "freetds.conf");
+        if (preferredPath.All(character => character <= 0x7f))
+            return (preferredDirectory, preferredPath, preferredPath);
 
         var buffer = new StringBuilder(32768);
-        var length = GetShortPathName(path, buffer, (uint)buffer.Capacity);
+        var length = GetShortPathName(preferredPath, buffer, (uint)buffer.Capacity);
         if (length > 0 && length < buffer.Capacity)
         {
             var shortPath = buffer.ToString();
             if (shortPath.All(character => character <= 0x7f))
-                return shortPath;
+                return (preferredDirectory, preferredPath, shortPath);
         }
 
         // Some Windows installations disable 8.3 names on the user profile
@@ -349,22 +352,13 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         // path and grants standard users create-file access.
         var windowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         var fallbackDirectory = Path.Combine(windowsDirectory, "Temp",
-            "Medialog.SqlBridge", Guid.NewGuid().ToString("N"));
+            "Medialog.SqlBridge", id);
         try
         {
             Directory.CreateDirectory(fallbackDirectory);
             var fallbackPath = Path.Combine(fallbackDirectory, "freetds.conf");
             if (fallbackPath.All(character => character <= 0x7f))
-            {
-                if (_configDirectory is not null &&
-                    !string.Equals(_configDirectory, fallbackDirectory, StringComparison.OrdinalIgnoreCase))
-                {
-                    try { Directory.Delete(_configDirectory, recursive: true); }
-                    catch { }
-                }
-                _configDirectory = fallbackDirectory;
-                return fallbackPath;
-            }
+                return (fallbackDirectory, fallbackPath, fallbackPath);
         }
         catch (UnauthorizedAccessException)
         {
