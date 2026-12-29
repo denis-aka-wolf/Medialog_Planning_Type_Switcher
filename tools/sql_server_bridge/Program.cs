@@ -147,7 +147,8 @@ internal static class Program
         catch (Exception error)
         {
             await connection.DisposeAsync();
-            if (!IsLegacyTlsLoginFailure(error) ||
+            var isSqlConnectionFailure = error is SqlException || IsLegacyTlsLoginFailure(error);
+            if (!isSqlConnectionFailure ||
                 !args.TryGetProperty("allowLegacyTlsLogin", out var allowLegacy) ||
                 allowLegacy.ValueKind != JsonValueKind.True)
                 throw;
