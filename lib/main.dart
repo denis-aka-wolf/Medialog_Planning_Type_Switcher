@@ -241,6 +241,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
   bool _trustCertificate = true;
   bool _useManagedNetworking = false;
   bool _allowLegacyTlsLogin = false;
+  bool _allowLegacyTds42 = false;
 
   @override
   void dispose() {
@@ -264,6 +265,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
       encrypt: _encrypt, trustServerCertificate: _trustCertificate,
       useManagedNetworkingOnWindows: _useManagedNetworking,
       allowLegacyTlsLogin: _allowLegacyTlsLogin,
+      allowLegacyTds42: _allowLegacyTds42,
     ));
   }
 
@@ -308,8 +310,8 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Совместимость со старыми SQL Server'),
-          subtitle: const Text('При ошибке подключения включает FreeTDS: автоматическое согласование TDS и резервный TDS 4.2. Разрешает TLS 1.0 для login handshake. По умолчанию выключено.', style: TextStyle(fontSize: 11)),
+          title: const Text('Разрешить TLS 1.0 при входе'),
+          subtitle: const Text('При необходимости разрешает TLS 1.0 и снижает уровень криптографической политики OpenSSL только для login handshake. По умолчанию выключено.', style: TextStyle(fontSize: 11)),
           value: _allowLegacyTlsLogin,
           onChanged: (_encrypt || !_trustCertificate) ? null : (value) => setState(() => _allowLegacyTlsLogin = value),
         ),
@@ -317,7 +319,22 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              'ВНИМАНИЕ: разрешается TLS 1.0 и устаревший TDS 4.2. Это может отключить проверку сертификата на старом login handshake и ограничить типы данных. Используй только для старых серверов.',
+              'ВНИМАНИЕ: TLS 1.0 и ослабленная криптографическая политика. Используй только для старых серверов, если обновить TLS на сервере невозможно.',
+              style: TextStyle(color: Color(0xFFB42318), fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+          ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Разрешить устаревший TDS 4.2'),
+          subtitle: const Text('Резервная попытка для SQL Server 6.x. В этом протоколе login не защищён TLS, а современные типы данных недоступны. По умолчанию выключено.', style: TextStyle(fontSize: 11)),
+          value: _allowLegacyTds42,
+          onChanged: (_encrypt || !_trustCertificate) ? null : (value) => setState(() => _allowLegacyTds42 = value),
+        ),
+        if (_allowLegacyTds42)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'ВНИМАНИЕ: TDS 4.2 отправляет login без TLS-шифрования. Не используй через недоверенные сети. Включай только для действительно старых SQL Server.',
               style: TextStyle(color: Color(0xFFB42318), fontSize: 11, fontWeight: FontWeight.w600),
             ),
           ),
