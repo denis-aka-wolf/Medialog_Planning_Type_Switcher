@@ -13,6 +13,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private const int SetUser = 2;
     private const int SetPassword = 3;
     private const int SetApplication = 5;
+    private const int SetCharset = 10;
     private const int SetDatabase = 14;
     private const int SetNetworkAuthentication = 101;
     private const int SetPort = 1006;
@@ -84,6 +85,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         try
         {
             SetLoginString(login, applicationName, SetApplication);
+            SetLoginString(login, "UTF-8", SetCharset);
             SetLoginString(login, database, SetDatabase);
             if (authMode == "sqlServer")
             {
@@ -259,8 +261,6 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             File.WriteAllText(configPath, """
                 [global]
                     tds version = auto
-                    client charset = UTF-8
-                    encryption = off
                     enable tls v1 = yes
                     openssl ciphers = DEFAULT@SECLEVEL=0
                 """, new UTF8Encoding(false));
