@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -247,6 +249,76 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
   bool _useManagedNetworking = false;
   bool _allowLegacyTlsLogin = false;
   bool _allowLegacyTds42 = false;
+  bool _loadingSettings = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadSavedSettings());
+  }
+
+  String get _settingsFilePath {
+    final root = Platform.environment['APPDATA'] ??
+        Platform.environment['LOCALAPPDATA'] ??
+        Directory.systemTemp.path;
+    return [
+      root,
+      'Medialog',
+      'PlanningTypeSwitcher',
+      'connection-settings.json',
+    ].join(Platform.pathSeparator);
+  }
+
+  Future<void> _loadSavedSettings() async {
+    try {
+      final file = File(_settingsFilePath);
+      if (!await file.exists()) return;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) return;
+
+      if (widget.parameters.server?.isNotEmpty != true) {
+        _server.text = decoded['server'] is String ? decoded['server'] as String : _server.text;
+      }
+      if (widget.parameters.database?.isNotEmpty != true) {
+        _database.text = decoded['database'] is String ? decoded['database'] as String : _database.text;
+      }
+      _port.text = decoded['port']?.toString() ?? _port.text;
+      _username.text = decoded['username'] is String ? decoded['username'] as String : '';
+      _authentication = decoded['authentication'] == 'sqlServer'
+          ? SqlServerAuthentication.sqlServer
+          : SqlServerAuthentication.windowsCurrent;
+      _encrypt = decoded['encrypt'] == true;
+      _trustCertificate = decoded['trustServerCertificate'] != false;
+      _useManagedNetworking = decoded['useManagedNetworkingOnWindows'] == true;
+      _allowLegacyTlsLogin = decoded['allowLegacyTlsLogin'] == true;
+      _allowLegacyTds42 = decoded['allowLegacyTds42'] == true;
+      if (_encrypt || !_trustCertificate) {
+        _allowLegacyTlsLogin = false;
+        _allowLegacyTds42 = false;
+      }
+    } catch (_) {
+      // A damaged or inaccessible preference file must not block connection setup.
+    } finally {
+      if (mounted) setState(() => _loadingSettings = false);
+    }
+  }
+
+  Future<void> _saveSettings() async {
+    final file = File(_settingsFilePath);
+    await file.parent.create(recursive: true);
+    await file.writeAsString(jsonEncode({
+      'server': _server.text.trim(),
+      'port': int.tryParse(_port.text.trim()) ?? 1433,
+      'database': _database.text.trim(),
+      'authentication': _authentication.name,
+      'username': _username.text,
+      'encrypt': _encrypt,
+      'trustServerCertificate': _trustCertificate,
+      'useManagedNetworkingOnWindows': _useManagedNetworking,
+      'allowLegacyTlsLogin': _allowLegacyTlsLogin,
+      'allowLegacyTds42': _allowLegacyTds42,
+    }));
+  }
 
   @override
   void dispose() {
@@ -254,7 +326,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final port = int.tryParse(_port.text.trim());
     if (_server.text.trim().isEmpty || _database.text.trim().isEmpty || port == null || port < 1 || port > 65535) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Проверь сервер, базу данных и TCP-порт.')));
@@ -264,6 +336,16 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Укажи SQL-логин. Параметр user из запуска для этого не используется.')));
       return;
     }
+    try {
+      await _saveSettings();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить настройки: $error')),
+        );
+      }
+    }
+    if (!mounted) return;
     Navigator.pop(context, SqlServerSettings(
       host: _server.text.trim(), database: _database.text.trim(), port: port,
       authentication: _authentication, username: _username.text, password: _password.text,
@@ -348,8 +430,8 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
       ])),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
-      FilledButton(onPressed: _submit, child: const Text('Подключиться')),
+      TextButton(onPressed: _loadingSettings ? null : () => Navigator.pop(context), child: const Text('Отмена')),
+      FilledButton(onPressed: _loadingSettings ? null : _submit, child: const Text('Подключиться')),
     ],
   );
 }
