@@ -19,7 +19,6 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private const int SetCharset = 10;
     private const int SetDatabase = 14;
     private const int SetNetworkAuthentication = 101;
-    private const int SetPort = 1006;
 
     private static readonly object RuntimeLock = new();
     private static readonly ConcurrentQueue<string> Errors = new();
@@ -128,13 +127,14 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                     throw new InvalidOperationException($"Unsupported authentication mode: {authMode}");
                 }
 
-                if (Native.dbsetlshort(login, port, SetPort) != Succeed)
-                    throw Error("FreeTDS rejected the configured TCP port.");
                 if (attempt.Version.HasValue &&
                     Native.dbsetlversion(login, attempt.Version.Value) != Succeed)
                     throw Error($"FreeTDS rejected {attempt.Name}.");
 
-                var server = AllocUtf8(host);
+                var serverName = host.Contains(':') && !host.StartsWith("[", StringComparison.Ordinal)
+                    ? $"[{host}]:{port}"
+                    : $"{host}:{port}";
+                var server = AllocUtf8(serverName);
                 try
                 {
                     _dbProcess = Native.tdsdbopen(login, server, 1);
@@ -519,8 +519,6 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         internal static extern int dbsetlname(IntPtr login, IntPtr value, int which);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlbool(IntPtr login, int value, int which);
-        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern int dbsetlshort(IntPtr login, int value, int which);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlversion(IntPtr login, byte version);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
