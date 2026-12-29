@@ -1,9 +1,8 @@
 cmake_minimum_required(VERSION 3.14)
 project(runner LANGUAGES CXX)
 
-# Define the application target. To change its name, change BINARY_NAME in the
-# top-level CMakeLists.txt, not the value here, or `flutter run` will no longer
-# work.
+# Define the application target using the stable Flutter/CMake target name.
+# The on-disk executable name is set with the OUTPUT_NAME property below.
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
