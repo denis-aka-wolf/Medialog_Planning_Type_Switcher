@@ -52,8 +52,12 @@ if ($LASTEXITCODE -ne 0) { throw "SQL Bridge publish failed." }
 if (-not (Test-Path $BridgeExecutable)) {
     throw "SQL Bridge publish reported success, but Medialog.SqlBridge.exe was not found."
 }
-if (-not (Test-Path (Join-Path $BridgePublish "native\\sybdb.dll"))) {
+$BridgeNative = Join-Path $BridgePublish "native"
+if (-not (Test-Path (Join-Path $BridgeNative "sybdb.dll"))) {
     throw "SQL Bridge publish did not stage native\\sybdb.dll."
+}
+if (-not (Test-Path (Join-Path $BridgeNative "FreeTDS-COPYING.LIB.txt"))) {
+    throw "SQL Bridge publish did not stage the FreeTDS LGPL license."
 }
 Write-Host "==> Load-test the bundled FreeTDS DB-Library"
 $ProbeLine = '{"id":"build-probe","method":"verifyFreeTds","args":{}}'
