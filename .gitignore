@@ -26,3 +26,8 @@ out/
 # Local publish and temporary build output
 **/publish/
 *.tmp
+
+# Downloaded FreeTDS release payload and source archive
+.downloads/
+tools/sql_server_bridge/native/sybdb.dll
+tools/sql_server_bridge/native/FreeTDS-COPYING.LIB.txt
