@@ -10,7 +10,9 @@ void main() {
       );
 
       expect(settings.allowLegacyTlsLogin, isFalse);
+      expect(settings.allowLegacyTds42, isFalse);
       expect(settings.toBridgeArguments()['allowLegacyTlsLogin'], isFalse);
+      expect(settings.toBridgeArguments()['allowLegacyTds42'], isFalse);
     });
 
     test('explicit opt-in is passed to the SQL Bridge', () {
@@ -21,6 +23,17 @@ void main() {
       );
 
       expect(settings.toBridgeArguments()['allowLegacyTlsLogin'], isTrue);
+    });
+
+    test('TDS 4.2 requires its own explicit opt-in', () {
+      const settings = SqlServerSettings(
+        host: 'sql.example.test',
+        database: 'Medialog',
+        allowLegacyTds42: true,
+      );
+
+      expect(settings.toBridgeArguments()['allowLegacyTds42'], isTrue);
+      expect(settings.toBridgeArguments()['allowLegacyTlsLogin'], isFalse);
     });
 
     test('managed SNI and legacy TLS remain independent settings', () {
