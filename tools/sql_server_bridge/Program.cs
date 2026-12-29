@@ -71,10 +71,7 @@ internal static class Program
             case "serverInfo":
             {
                 using var document = JsonDocument.Parse("""
-                    {"sql":"SELECT DB_NAME() AS databaseName,
-                    CAST(SERVERPROPERTY('ProductVersion') AS varchar(50)) AS productVersion,
-                    CAST(SERVERPROPERTY('ProductLevel') AS varchar(50)) AS productLevel,
-                    CAST(SERVERPROPERTY('Edition') AS varchar(100)) AS edition"}
+                    {"sql":"SELECT DB_NAME() AS databaseName, @@VERSION AS serverVersion"}
                     """);
                 return await QueryAsync(document.RootElement);
             }
@@ -301,8 +298,8 @@ internal static class Program
         }
         var transaction = _transaction
             ?? throw new InvalidOperationException("No transaction is active.");
-        _transaction = null;
         await transaction.CommitAsync();
+        _transaction = null;
         await transaction.DisposeAsync();
     }
 
@@ -317,8 +314,8 @@ internal static class Program
         var transaction = _transaction;
         if (transaction is null)
             throw new InvalidOperationException("No transaction is active.");
-        _transaction = null;
         await transaction.RollbackAsync();
+        _transaction = null;
         await transaction.DisposeAsync();
     }
 
