@@ -235,6 +235,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
   bool _encrypt = false;
   bool _trustCertificate = true;
   bool _useManagedNetworking = false;
+  bool _allowLegacyTlsLogin = false;
 
   @override
   void dispose() {
@@ -257,6 +258,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
       authentication: _authentication, username: _username.text, password: _password.text,
       encrypt: _encrypt, trustServerCertificate: _trustCertificate,
       useManagedNetworkingOnWindows: _useManagedNetworking,
+      allowLegacyTlsLogin: _allowLegacyTlsLogin,
     ));
   }
 
@@ -290,7 +292,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'SQL-пароль')),
         ],
         const Divider(height: 28),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Шифрование соединения'), value: _encrypt, onChanged: (value) => setState(() => _encrypt = value)),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Шифрование соединения'), value: _encrypt, onChanged: (value) => setState(() { _encrypt = value; if (value) _allowLegacyTlsLogin = false; })),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Доверять сертификату сервера'), value: _trustCertificate, onChanged: (value) => setState(() => _trustCertificate = value)),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -299,6 +301,21 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           value: _useManagedNetworking,
           onChanged: (value) => setState(() => _useManagedNetworking = value),
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Совместимость со старым TLS при входе'),
+          subtitle: const Text('Только после ошибки SSL Provider 10054. Включает TLS 1.0 и снижает уровень проверки криптографии на этапе входа. По умолчанию выключено.', style: TextStyle(fontSize: 11)),
+          value: _allowLegacyTlsLogin,
+          onChanged: _encrypt ? null : (value) => setState(() => _allowLegacyTlsLogin = value),
+        ),
+        if (_allowLegacyTlsLogin)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'ВНИМАНИЕ: ослабляется защита только login handshake. Не включай эту опцию без необходимости. Для полноценной защиты обнови TLS на SQL Server.',
+              style: TextStyle(color: Color(0xFFB42318), fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+          ),
         const SizedBox(height: 8),
         const Text('Параметр user из Automedi является логином пользователя приложения, а не SQL-логином.', style: TextStyle(color: Color(0xFF687586), fontSize: 12)),
       ])),
