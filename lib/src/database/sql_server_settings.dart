@@ -11,6 +11,7 @@ class SqlServerSettings {
     this.encrypt = false,
     this.trustServerCertificate = true,
     this.useManagedNetworkingOnWindows = false,
+    this.allowLegacyTlsLogin = false,
   });
 
   final String host;
@@ -31,6 +32,9 @@ class SqlServerSettings {
   /// Uses Microsoft.Data.SqlClient Managed SNI instead of its default Windows networking stack.
   /// This is not a legacy TLS 1.0/1.1 fallback.
   final bool useManagedNetworkingOnWindows;
+  /// Explicitly permits FreeTDS to negotiate legacy TLS 1.0 during login only.
+  /// Disabled by default and incompatible with Encrypt=true.
+  final bool allowLegacyTlsLogin;
 
   Map<String, Object?> toBridgeArguments() => {
     'host': tcpHost,
@@ -44,5 +48,6 @@ class SqlServerSettings {
     'encrypt': encrypt,
     'trustServerCertificate': trustServerCertificate,
     'useManagedNetworkingOnWindows': useManagedNetworkingOnWindows,
+    'allowLegacyTlsLogin': allowLegacyTlsLogin,
   };
 }
