@@ -81,13 +81,15 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       final serverDetails = rows.isEmpty ? 'Соединение установлено.' : rows.first.entries
           .map((entry) => '${entry.key}: ${entry.value ?? '—'}').join('\n');
       final transport = connectionInfo['transport']?.toString() ?? 'неизвестен';
+      final tdsVersion = connectionInfo['tdsVersion']?.toString();
+      final protocol = tdsVersion == null ? '' : '\nTDS: $tdsVersion';
       final legacyTls = connectionInfo['usedLegacyTlsLogin'] == true
           ? '\nВ режиме fallback разрешён TLS 1.0.'
           : '';
       final legacyTds42 = connectionInfo['usedLegacyTds42'] == true
           ? '\nИспользован TDS 4.2: login без TLS.'
           : '';
-      final info = 'Транспорт: $transport$legacyTls$legacyTds42\n$serverDetails';
+      final info = 'Транспорт: $transport$protocol$legacyTls$legacyTds42\n$serverDetails';
       final old = _bridge;
       _bridge = bridge;
       bridge = null;
