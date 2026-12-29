@@ -1,6 +1,0 @@
-F:\Dart\Medialog_Planning_Type_Switcher\tools\sql_server_bridge\obj\Release\net10.0-windows\win-x64\Medialog.SqlBridge.csproj.AssemblyReference.cache
-F:\Dart\Medialog_Planning_Type_Switcher\tools\sql_server_bridge\obj\Release\net10.0-windows\win-x64\Medialog.SqlBridge.GeneratedMSBuildEditorConfig.editorconfig
-F:\Dart\Medialog_Planning_Type_Switcher\tools\sql_server_bridge\obj\Release\net10.0-windows\win-x64\Medialog.SqlBridge.AssemblyInfoInputs.cache
-F:\Dart\Medialog_Planning_Type_Switcher\tools\sql_server_bridge\obj\Release\net10.0-windows\win-x64\Medialog.SqlBridge.AssemblyInfo.cs
-F:\Dart\Medialog_Planning_Type_Switcher\tools\sql_server_bridge\obj\Release\net10.0-windows\win-x64\Medialog.SqlBridge.csproj.CoreCompileInputs.cache
-F:\Dart\Medialog_Planning_Type_Switcher\tools\sql_server_bridge\obj\Release\net10.0-windows\win-x64\Medialog.SqlBridge.sourcelink.json
