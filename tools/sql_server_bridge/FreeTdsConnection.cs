@@ -186,8 +186,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                     throw new InvalidOperationException($"Unsupported authentication mode: {authMode}");
                 }
 
-                var requestedVersion = attempt.Version ?? 0;
-                if (Native.dbsetversion(requestedVersion) != Succeed)
+                if (attempt.Version.HasValue &&
+                    Native.dbsetversion(attempt.Version.Value) != Succeed)
                     throw Error($"FreeTDS rejected {attempt.Name}.");
 
                 var serverName = host.Contains(':') && !host.StartsWith("[", StringComparison.Ordinal)
