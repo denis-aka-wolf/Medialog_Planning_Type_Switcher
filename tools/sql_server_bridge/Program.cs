@@ -162,8 +162,18 @@ internal static class Program
             if (!builder.TrustServerCertificate)
                 throw new InvalidOperationException(
                     "Legacy transport fallback currently requires TrustServerCertificate=true.", error);
-            await ConnectWithFreeTdsAsync(args, authMode, host, port, database,
-                allowLegacyTls, allowTds42);
+            try
+            {
+                await ConnectWithFreeTdsAsync(args, authMode, host, port, database,
+                    allowLegacyTls, allowTds42);
+            }
+            catch (Exception fallbackError)
+            {
+                throw new InvalidOperationException(
+                    $"Microsoft.Data.SqlClient connection failed: {error.Message}{Environment.NewLine}" +
+                    $"The explicitly enabled FreeTDS fallback also failed: {fallbackError.Message}",
+                    fallbackError);
+            }
         }
     }
 
