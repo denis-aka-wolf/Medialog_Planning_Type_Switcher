@@ -339,7 +339,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              'ВНИМАНИЕ: TDS 4.2 отправляет login без TLS-шифрования. Не используй через недоверенные сети. Включай только для действительно старых SQL Server.',
+              'ВНИМАНИЕ: TDS 4.2 не поддерживает TLS. Логин и данные не защищены транспортным шифрованием. Не используй через недоверенные сети.',
               style: TextStyle(color: Color(0xFFB42318), fontSize: 11, fontWeight: FontWeight.w600),
             ),
           ),
