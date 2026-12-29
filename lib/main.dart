@@ -48,28 +48,20 @@ class LaunchArgumentsPage extends StatelessWidget {
 
   final List<String> arguments;
 
-  static const _requiredKeys = <String>[
+  static const _knownKeys = <String>{
     'AF_CURRENT_PLANNING',
     'AF_CURRENT_PLANNING_DATE',
     'AF_CURRENT_PLANNING_PATIENT',
-  ];
+  };
 
-  Map<String, String> get _parsedArguments {
-    final result = <String, String>{};
-    for (final argument in arguments) {
-      final separator = argument.indexOf('=');
-      if (separator <= 0) continue;
-      final key = argument.substring(0, separator).trim();
-      final value = argument.substring(separator + 1).trim();
-      if (key.isNotEmpty) result[key] = value;
-    }
-    return result;
+  bool _isKnownArgument(String argument) {
+    final separator = argument.indexOf('=');
+    if (separator <= 0) return false;
+    return _knownKeys.contains(argument.substring(0, separator));
   }
 
   @override
   Widget build(BuildContext context) {
-    final parsed = _parsedArguments;
-
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -146,17 +138,11 @@ class LaunchArgumentsPage extends StatelessWidget {
                             style: TextStyle(color: Color(0xFF687586)),
                           ),
                           const SizedBox(height: 20),
-                          for (final key in _requiredKeys)
-                            _ArgumentRow(
-                              name: key,
-                              value: parsed[key],
-                            ),
-                          const Divider(height: 28),
                           Row(
                             children: [
                               const Expanded(
                                 child: Text(
-                                  'Все аргументы командной строки',
+                                  'Все параметры командной строки',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -178,12 +164,10 @@ class LaunchArgumentsPage extends StatelessWidget {
                             ...arguments.asMap().entries.map(
                                   (entry) => Padding(
                                     padding: const EdgeInsets.only(bottom: 8),
-                                    child: SelectableText(
-                                      '${entry.key + 1}. ${entry.value}',
-                                      style: const TextStyle(
-                                        fontFamily: 'Consolas',
-                                        fontSize: 13,
-                                      ),
+                                    child: _LaunchArgumentRow(
+                                      number: entry.key + 1,
+                                      argument: entry.value,
+                                      highlighted: _isKnownArgument(entry.value),
                                     ),
                                   ),
                                 ),
@@ -217,63 +201,83 @@ class LaunchArgumentsPage extends StatelessWidget {
   }
 }
 
-class _ArgumentRow extends StatelessWidget {
-  const _ArgumentRow({
-    required this.name,
-    required this.value,
+class _LaunchArgumentRow extends StatelessWidget {
+  const _LaunchArgumentRow({
+    required this.number,
+    required this.argument,
+    required this.highlighted,
   });
 
-  final String name;
-  final String? value;
+  final int number;
+  final String argument;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
-    final hasValue = value != null && value!.isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+    final separator = argument.indexOf('=');
+    final hasNameAndValue = separator > 0;
+    final name = hasNameAndValue ? argument.substring(0, separator) : argument;
+    final value = hasNameAndValue ? argument.substring(separator + 1) : null;
+    final foreground = highlighted
+        ? const Color(0xFF176B43)
+        : const Color(0xFF263445);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: highlighted ? const Color(0xFFE8F6EE) : const Color(0xFFF6F8FA),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: highlighted ? const Color(0xFFB8E2C8) : const Color(0xFFE5EAF0),
+        ),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            flex: 5,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                name,
-                style: const TextStyle(
-                  fontFamily: 'Consolas',
-                  fontSize: 12,
-                  color: Color(0xFF526173),
-                ),
+          SizedBox(
+            width: 28,
+            child: Text(
+              '$number.',
+              style: const TextStyle(
+                color: Color(0xFF8793A1),
+                fontFamily: 'Consolas',
+                fontSize: 12,
               ),
             ),
           ),
           Expanded(
-            flex: 4,
-            child: Row(
-              children: [
-                Expanded(
-                  child: SelectableText(
-                    hasValue ? value! : 'Не передан',
+            child: SelectableText.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: name,
                     style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: hasValue
-                          ? const Color(0xFF202B38)
-                          : const Color(0xFFB54747),
+                      color: foreground,
+                      fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
                     ),
                   ),
+                  if (value != null)
+                    TextSpan(
+                      text: '=$value',
+                      style: TextStyle(color: foreground),
+                    ),
+                ],
+                style: const TextStyle(
+                  fontFamily: 'Consolas',
+                  fontSize: 13,
                 ),
-                Icon(
-                  hasValue ? Icons.check_circle_outline : Icons.error_outline,
-                  size: 17,
-                  color: hasValue
-                      ? const Color(0xFF26845B)
-                      : const Color(0xFFB54747),
-                ),
-              ],
+              ),
             ),
           ),
+          if (highlighted) ...[
+            const SizedBox(width: 8),
+            const Icon(
+              Icons.check_circle,
+              size: 17,
+              color: Color(0xFF26845B),
+            ),
+          ],
         ],
       ),
     );
