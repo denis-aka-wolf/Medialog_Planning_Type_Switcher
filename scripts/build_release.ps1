@@ -56,8 +56,15 @@ $BridgeNative = Join-Path $BridgePublish "native"
 if (-not (Test-Path (Join-Path $BridgeNative "sybdb.dll"))) {
     throw "SQL Bridge publish did not stage native\\sybdb.dll."
 }
-if (-not (Test-Path (Join-Path $BridgeNative "FreeTDS-COPYING.LIB.txt"))) {
-    throw "SQL Bridge publish did not stage the FreeTDS LGPL license."
+foreach ($RequiredNativeFile in @(
+    "FreeTDS-COPYING.LIB.txt",
+    "OpenSSL-LICENSE.txt",
+    "THIRD_PARTY_NOTICES.txt",
+    "FreeTDS-source-patches\\bcp.c"
+)) {
+    if (-not (Test-Path (Join-Path $BridgeNative $RequiredNativeFile))) {
+        throw "SQL Bridge publish did not stage required native file: $RequiredNativeFile"
+    }
 }
 Write-Host "==> Load-test the bundled FreeTDS DB-Library"
 $ProbeLine = '{"id":"build-probe","method":"verifyFreeTds","args":{}}'
@@ -132,8 +139,15 @@ if (-not (Test-Path $ReleaseBridge)) {
 if (-not (Test-Path (Join-Path $ReleaseNative "sybdb.dll"))) {
     throw "Release verification failed: FreeTDS sybdb.dll is missing."
 }
-if (-not (Test-Path (Join-Path $ReleaseNative "FreeTDS-COPYING.LIB.txt"))) {
-    throw "Release verification failed: FreeTDS LGPL license text is missing."
+foreach ($RequiredNativeFile in @(
+    "FreeTDS-COPYING.LIB.txt",
+    "OpenSSL-LICENSE.txt",
+    "THIRD_PARTY_NOTICES.txt",
+    "FreeTDS-source-patches\\bcp.c"
+)) {
+    if (-not (Test-Path (Join-Path $ReleaseNative $RequiredNativeFile))) {
+        throw "Release verification failed: required native file is missing: $RequiredNativeFile"
+    }
 }
 if ((Get-Item -LiteralPath $ReleaseMain).Length -le 0 -or
     (Get-Item -LiteralPath $ReleaseBridge).Length -le 0) {
