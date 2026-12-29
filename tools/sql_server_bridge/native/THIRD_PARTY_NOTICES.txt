@@ -1,0 +1,13 @@
+Third-party component: FreeTDS DB-Library (sybdb.dll)
+Version: 1.5.16
+License: GNU Library General Public License, version 2 or later (LGPL-2.0-or-later).
+
+The corresponding license text is distributed as FreeTDS-COPYING.LIB.txt beside this notice.
+
+Corresponding upstream source archive:
+https://www.freetds.org/files/stable/freetds-1.5.16.tar.bz2
+SHA-256:
+bc4c8264e8656180eb53e7b08ffcdfca902ceab2dfc6b5c4ef4b2394a263ec42
+
+The Windows x64 DB-Library binary is pinned and verified by its Git object id in scripts/prepare_freetds.ps1.
+The bridge uses the DB-Library C API through P/Invoke. No FreeTDS source changes are made by this application.
