@@ -46,7 +46,7 @@ internal static class Program
         switch (method)
         {
             case "ping":
-                return new { bridge = "Medialog.SqlBridge", protocolVersion = 1 };
+                return new { bridge = "Medialog.SqlBridge", protocolVersion = 1, managedNetworkingSwitchAvailable = true };
             case "connect":
                 await ConnectAsync(args);
                 return new { connected = true };
@@ -84,6 +84,14 @@ internal static class Program
             ? parsedPort : 1433;
         if (port is < 1 or > 65535)
             throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
+
+        // Managed SNI is an alternate networking implementation inside the same
+        // Microsoft.Data.SqlClient provider. It does not enable legacy TLS versions.
+        var useManagedNetworking = args.TryGetProperty("useManagedNetworkingOnWindows", out var managed) &&
+                                   managed.ValueKind == JsonValueKind.True;
+        AppContext.SetSwitch(
+            "Switch.Microsoft.Data.SqlClient.UseManagedNetworkingOnWindows",
+            useManagedNetworking);
 
         var authMode = GetString(args, "authMode") ?? "windowsCurrent";
         var builder = new SqlConnectionStringBuilder
