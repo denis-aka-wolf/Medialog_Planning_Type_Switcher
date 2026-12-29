@@ -42,6 +42,11 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 }
 
 Write-Host ""
+Write-Host "==> Prepare and verify pinned FreeTDS runtime"
+& (Join-Path $PSScriptRoot "prepare_freetds.ps1")
+if ($LASTEXITCODE -ne 0) { throw "FreeTDS runtime preparation failed." }
+
+Write-Host ""
 Write-Host "==> Publish SQL Bridge (self-contained win-x64)"
 dotnet publish $BridgeProject -c Release -r win-x64 --self-contained true
 if ($LASTEXITCODE -ne 0) { throw "SQL Bridge publish failed." }
@@ -93,6 +98,11 @@ if (Test-Path $ReleaseOutput) {
 New-Item -ItemType Directory -Path $ReleaseOutput -Force | Out-Null
 Copy-Item -Path (Join-Path $FlutterRelease "*") -Destination $ReleaseOutput -Recurse -Force
 Copy-Item -LiteralPath $BridgeExecutable -Destination (Join-Path $ReleaseOutput "Medialog.SqlBridge.exe") -Force
+$BridgeNative = Join-Path $BridgePublish "native"
+if (-not (Test-Path (Join-Path $BridgeNative "sybdb.dll"))) {
+    throw "SQL Bridge publish output does not contain native\\sybdb.dll."
+}
+Copy-Item -LiteralPath $BridgeNative -Destination (Join-Path $ReleaseOutput "native") -Recurse -Force
 
 $ReleaseMain = Join-Path $ReleaseOutput "Medialog.PlanningTypeSwitcher.exe"
 $ReleaseBridge = Join-Path $ReleaseOutput "Medialog.SqlBridge.exe"
@@ -101,6 +111,12 @@ if (-not (Test-Path $ReleaseMain)) {
 }
 if (-not (Test-Path $ReleaseBridge)) {
     throw "Release verification failed: SQL Bridge executable is missing."
+}
+if (-not (Test-Path (Join-Path $ReleaseOutput "native\\sybdb.dll"))) {
+    throw "Release verification failed: FreeTDS sybdb.dll is missing."
+}
+if (-not (Test-Path (Join-Path $ReleaseOutput "native\\FreeTDS-COPYING.LIB.txt"))) {
+    throw "Release verification failed: FreeTDS LGPL license text is missing."
 }
 if ((Get-Item -LiteralPath $ReleaseMain).Length -le 0 -or
     (Get-Item -LiteralPath $ReleaseBridge).Length -le 0) {
