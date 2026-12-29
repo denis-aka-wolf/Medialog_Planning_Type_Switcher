@@ -52,6 +52,18 @@ if ($LASTEXITCODE -ne 0) { throw "SQL Bridge publish failed." }
 if (-not (Test-Path $BridgeExecutable)) {
     throw "SQL Bridge publish reported success, but Medialog.SqlBridge.exe was not found."
 }
+if (-not (Test-Path (Join-Path $BridgePublish "native\\sybdb.dll"))) {
+    throw "SQL Bridge publish did not stage native\\sybdb.dll."
+}
+Write-Host "==> Load-test the bundled FreeTDS DB-Library"
+$ProbeLine = '{"id":"build-probe","method":"verifyFreeTds","args":{}}'
+$ProbeOutput = $ProbeLine | & $BridgeExecutable
+if ($LASTEXITCODE -ne 0) { throw "SQL Bridge FreeTDS runtime probe process failed." }
+$Probe = $ProbeOutput | ConvertFrom-Json
+if ($Probe.ok -ne $true -or [string]::IsNullOrWhiteSpace($Probe.result.freeTdsVersion)) {
+    throw "SQL Bridge could not load and initialize the bundled FreeTDS runtime. Output: $ProbeOutput"
+}
+Write-Host "FreeTDS loaded: $($Probe.result.freeTdsVersion)" -ForegroundColor Green
 
 Write-Host ""
 Write-Host "==> Resolve Flutter dependencies"
