@@ -12,11 +12,11 @@ class SqlServerBridgeClient {
       onDone: () => _failPending(StateError('SQL Bridge закрывает канал ответа.')),
     );
     _process.stderr.transform(utf8.decoder).listen(_stderr.write);
-    _process.exitCode.then((code) {
+    unawaited(_process.exitCode.then((code) {
       if (!_closed) _failPending(StateError(
         'SQL Bridge завершился с кодом $code. ${_stderr.toString()}',
       ));
-    });
+    }));
   }
 
   final Process _process;
@@ -43,8 +43,14 @@ class SqlServerBridgeClient {
       workingDirectory: directory.path,
     );
     final client = SqlServerBridgeClient._(process);
-    await client._request('ping', const {});
-    return client;
+    try {
+      await client._request('ping', const {});
+      return client;
+    } catch (_) {
+      client._closed = true;
+      process.kill();
+      rethrow;
+    }
   }
 
   Future<void> connect(SqlServerSettings settings) async {
