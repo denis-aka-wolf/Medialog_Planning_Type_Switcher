@@ -29,6 +29,23 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private IntPtr _dbProcess;
     private bool _disposed;
 
+    public static string VerifyRuntime()
+    {
+        var probe = new FreeTdsConnection();
+        try
+        {
+            EnsureRuntime();
+            var version = Utf8(Native.dbversion());
+            if (string.IsNullOrWhiteSpace(version))
+                throw new InvalidOperationException("FreeTDS loaded but did not report its version.");
+            return version;
+        }
+        finally
+        {
+            probe.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int ErrorHandler(IntPtr dbProcess, int severity, int errorCode,
         int osError, IntPtr errorText, IntPtr osErrorText);
@@ -438,6 +455,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         internal static extern IntPtr dblogin();
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void dbloginfree(IntPtr login);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr dbversion();
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlname(IntPtr login, IntPtr value, int which);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
