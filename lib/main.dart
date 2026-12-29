@@ -272,9 +272,9 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
   Future<void> _loadSavedSettings() async {
     try {
       final file = File(_settingsFilePath);
-      if (!await file.exists()) return;
+      if (!await file.exists() || !mounted) return;
       final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map<String, dynamic>) return;
+      if (!mounted || decoded is! Map<String, dynamic>) return;
 
       if (widget.parameters.server?.isNotEmpty != true) {
         _server.text = decoded['server'] is String ? decoded['server'] as String : _server.text;
