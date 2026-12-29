@@ -56,7 +56,7 @@ internal static class Program
                 return new { freeTdsVersion = FreeTdsConnection.VerifyRuntime() };
             case "connect":
                 await ConnectAsync(args);
-                return new { connected = true, transport = _legacyConnection is not null ? "FreeTDS" : "Microsoft.Data.SqlClient", usedLegacyTlsLogin = _usedLegacyTlsLogin, usedLegacyTds42 = _usedLegacyTds42 };
+                return new { connected = true, transport = _legacyConnection is not null ? "FreeTDS" : "Microsoft.Data.SqlClient", usedLegacyTlsLogin = _usedLegacyTlsLogin, usedLegacyTds42 = _usedLegacyTds42, tdsVersion = _legacyConnection?.NegotiatedTdsVersion };
             case "query":
                 return await QueryAsync(args);
             case "beginTransaction":
