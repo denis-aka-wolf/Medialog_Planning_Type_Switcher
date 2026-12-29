@@ -433,7 +433,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             var date = new DateTime(year, month, day, hour, minute, second,
                 DateTimeKind.Unspecified).AddTicks(nanosecond / 100);
             if (type is SybDate or SybMsDate)
-                return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                return date.ToString("O", CultureInfo.InvariantCulture);
             if (type == SybMsDateTimeOffset)
                 return new DateTimeOffset(date, TimeSpan.FromMinutes(timezoneOffsetMinutes))
                     .ToString("O", CultureInfo.InvariantCulture);
