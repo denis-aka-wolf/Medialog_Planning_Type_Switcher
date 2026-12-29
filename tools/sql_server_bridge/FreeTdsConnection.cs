@@ -187,7 +187,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                 }
 
                 if (attempt.Version.HasValue &&
-                    Native.dbsetversion(attempt.Version.Value) != Succeed)
+                    Native.dbsetlversion(login, attempt.Version.Value) != Succeed)
                     throw Error($"FreeTDS rejected {attempt.Name}.");
 
                 var serverName = host.Contains(':') && !host.StartsWith("[", StringComparison.Ordinal)
@@ -751,7 +751,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlbool(IntPtr login, int value, int which);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern int dbsetversion(int version);
+        internal static extern int dbsetlversion(IntPtr login, byte version);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlogintime(int seconds);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
