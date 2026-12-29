@@ -1,187 +1,185 @@
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import 'src/database/sql_server_bridge_client.dart';
+import 'src/database/sql_server_settings.dart';
+import 'src/launch/launch_parameters.dart';
 
 void main(List<String> arguments) {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(PlanningTypeSwitcherApp(
-    launchArguments: List<String>.unmodifiable(arguments),
+    launchParameters: LaunchParameters.parse(arguments),
   ));
 }
 
 class PlanningTypeSwitcherApp extends StatelessWidget {
-  const PlanningTypeSwitcherApp({
-    required this.launchArguments,
-    super.key,
-  });
+  const PlanningTypeSwitcherApp({required this.launchParameters, super.key});
 
-  final List<String> launchArguments;
+  final LaunchParameters launchParameters;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Medialog Planning Type Switcher',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1769AA),
-          brightness: Brightness.light,
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF4F6F9),
-        cardTheme: const CardThemeData(
-          elevation: 0,
-          color: Colors.white,
-          margin: EdgeInsets.zero,
-        ),
-      ),
-      home: LaunchArgumentsPage(arguments: launchArguments),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Medialog Planning Type Switcher',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1769AA)),
+      scaffoldBackgroundColor: const Color(0xFFF4F6F9),
+      cardTheme: const CardThemeData(elevation: 0, color: Colors.white, margin: EdgeInsets.zero),
+    ),
+    home: LaunchArgumentsPage(parameters: launchParameters),
+  );
 }
 
-class LaunchArgumentsPage extends StatelessWidget {
-  const LaunchArgumentsPage({
-    required this.arguments,
-    super.key,
-  });
+class LaunchArgumentsPage extends StatefulWidget {
+  const LaunchArgumentsPage({required this.parameters, super.key});
+  final LaunchParameters parameters;
 
-  final List<String> arguments;
+  @override
+  State<LaunchArgumentsPage> createState() => _LaunchArgumentsPageState();
+}
 
-  static const _knownKeys = <String>{
-    'AF_CURRENT_PLANNING',
-    'AF_CURRENT_PLANNING_DATE',
-    'AF_CURRENT_PLANNING_PATIENT',
-  };
+class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
+  SqlServerBridgeClient? _bridge;
+  String? _serverInfo;
+  String? _connectionError;
+  bool _connecting = false;
 
-  bool _isKnownArgument(String argument) {
-    final separator = argument.indexOf('=');
-    if (separator <= 0) return false;
-    return _knownKeys.contains(argument.substring(0, separator));
+  @override
+  void dispose() {
+    _bridge?.close();
+    super.dispose();
+  }
+
+  Future<void> _openSettings() async {
+    final result = await showDialog<SqlServerSettings>(
+      context: context,
+      builder: (_) => _ConnectionSettingsDialog(parameters: widget.parameters),
+    );
+    if (result == null || !mounted) return;
+    await _connect(result);
+  }
+
+  Future<void> _connect(SqlServerSettings settings) async {
+    setState(() {
+      _connecting = true;
+      _connectionError = null;
+      _serverInfo = null;
+    });
+    SqlServerBridgeClient? bridge;
+    try {
+      bridge = await SqlServerBridgeClient.start();
+      await bridge.connect(settings);
+      final rows = await bridge.query('''
+        SELECT DB_NAME() AS databaseName,
+               CAST(SERVERPROPERTY('ProductVersion') AS varchar(50)) AS productVersion,
+               CAST(SERVERPROPERTY('ProductLevel') AS varchar(50)) AS productLevel,
+               CAST(SERVERPROPERTY('Edition') AS varchar(100)) AS edition
+      ''');
+      final info = rows.isEmpty ? 'Соединение установлено.' : rows.first.entries
+          .map((entry) => '${entry.key}: ${entry.value ?? '—'}').join('\n');
+      final old = _bridge;
+      _bridge = bridge;
+      bridge = null;
+      await old?.close();
+      if (mounted) setState(() => _serverInfo = info);
+    } catch (error) {
+      await bridge?.close();
+      if (mounted) setState(() => _connectionError = error.toString());
+    } finally {
+      if (mounted) setState(() => _connecting = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final parameters = widget.parameters;
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 980),
+            constraints: const BoxConstraints(maxWidth: 1000),
             child: Padding(
               padding: const EdgeInsets.all(28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE5F0FA),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.swap_horiz_rounded,
-                          color: Color(0xFF1769AA),
-                          size: 26,
-                        ),
+                  Row(children: [
+                    Container(
+                      width: 44, height: 44,
+                      decoration: BoxDecoration(color: const Color(0xFFE5F0FA), borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.swap_horiz_rounded, color: Color(0xFF1769AA), size: 26),
+                    ),
+                    const SizedBox(width: 14),
+                    const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Planning Type Switcher', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
+                      SizedBox(height: 3),
+                      Text('Параметры запуска и подключение к SQL Server', style: TextStyle(color: Color(0xFF687586), fontSize: 13)),
+                    ])),
+                    if (parameters.medialogUser?.isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          const Text('Пользователь Медиалога', style: TextStyle(color: Color(0xFF687586), fontSize: 11)),
+                          Text(parameters.medialogUser!, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        ]),
                       ),
-                      const SizedBox(width: 14),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Planning Type Switcher',
-                              style: TextStyle(
-                                fontSize: 21,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.4,
-                              ),
-                            ),
-                            SizedBox(height: 3),
-                            Text(
-                              'Проверка параметров запуска',
-                              style: TextStyle(
-                                color: Color(0xFF687586),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton.filledTonal(
-                        tooltip: 'Настройки подключения',
-                        onPressed: () => _showConnectionSettings(context),
-                        icon: const Icon(Icons.settings_outlined),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 30),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(22),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Контекст запуска',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                    IconButton.filledTonal(
+                      tooltip: 'Настройки подключения',
+                      onPressed: _connecting ? null : _openSettings,
+                      icon: const Icon(Icons.settings_outlined),
+                    ),
+                  ]),
+                  const SizedBox(height: 28),
+                  if (_connecting) const LinearProgressIndicator(),
+                  if (_serverInfo != null) _StatusCard(title: 'Подключение установлено', content: _serverInfo!, icon: Icons.check_circle_outline, color: const Color(0xFF24764D)),
+                  if (_connectionError != null) _StatusCard(title: 'Ошибка подключения', content: _connectionError!, icon: Icons.error_outline, color: const Color(0xFFB42318)),
+                  Expanded(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            const Expanded(child: Text('Все параметры командной строки', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+                            Text('${parameters.items.length}', style: const TextStyle(color: Color(0xFF687586))),
+                          ]),
                           const SizedBox(height: 6),
-                          const Text(
-                            'Значения, полученные приложением при запуске.',
-                            style: TextStyle(color: Color(0xFF687586)),
+                          const Text('Порядок, повторяющиеся ключи и исходное содержимое аргументов сохраняются.', style: TextStyle(color: Color(0xFF687586), fontSize: 12)),
+                          const SizedBox(height: 18),
+                          Expanded(
+                            child: parameters.items.isEmpty
+                              ? const Center(child: Text('Приложение запущено без аргументов.', style: TextStyle(color: Color(0xFF687586))))
+                              : ListView.builder(
+                                  itemCount: parameters.items.length,
+                                  itemBuilder: (context, index) {
+                                    final item = parameters.items[index];
+                                    final active = item.isPlanningParameter;
+                                    return Container(
+                                      margin: const EdgeInsets.only(bottom: 7),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: active ? const Color(0xFFE8F6EE) : const Color(0xFFF6F8FA),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: active ? const Color(0xFFB8E2C8) : const Color(0xFFE5EAF0)),
+                                      ),
+                                      child: Row(children: [
+                                        SizedBox(width: 32, child: Text('${index + 1}.', style: const TextStyle(color: Color(0xFF8793A1), fontFamily: 'Consolas', fontSize: 12))),
+                                        Expanded(child: SelectableText(item.raw, style: TextStyle(
+                                          color: active ? const Color(0xFF176B43) : const Color(0xFF263445),
+                                          fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+                                          fontFamily: 'Consolas', fontSize: 13,
+                                        ))),
+                                        if (active) const Icon(Icons.check_circle, size: 16, color: Color(0xFF26845B)),
+                                      ]),
+                                    );
+                                  },
+                                ),
                           ),
-                          const SizedBox(height: 20),
-                          Row(
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Все параметры командной строки',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '${arguments.length}',
-                                style: const TextStyle(
-                                  color: Color(0xFF687586),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          if (arguments.isEmpty)
-                            const _EmptyArguments()
-                          else
-                            ...arguments.asMap().entries.map(
-                                  (entry) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: _LaunchArgumentRow(
-                                      number: entry.key + 1,
-                                      argument: entry.value,
-                                      highlighted: _isKnownArgument(entry.value),
-                                    ),
-                                  ),
-                                ),
-                        ],
+                        ]),
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  const Text(
-                    'Тестовая сборка. Подключение к базе данных и изменение записей отключены.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0xFF7B8794),
-                      fontSize: 12,
-                    ),
-                  ),
+                  const SizedBox(height: 12),
+                  const Text('Изменение записей расписания пока отключено. Подключение и диагностическое чтение выполняются через отдельный SQL Bridge.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
                 ],
               ),
             ),
@@ -190,244 +188,112 @@ class LaunchArgumentsPage extends StatelessWidget {
       ),
     );
   }
-
-  Future<void> _showConnectionSettings(BuildContext context) {
-    return showDialog<void>(
-      context: context,
-      builder: (context) => const _ConnectionSettingsDialog(),
-    );
-  }
 }
 
-class _LaunchArgumentRow extends StatelessWidget {
-  const _LaunchArgumentRow({
-    required this.number,
-    required this.argument,
-    required this.highlighted,
-  });
-
-  final int number;
-  final String argument;
-  final bool highlighted;
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({required this.title, required this.content, required this.icon, required this.color});
+  final String title;
+  final String content;
+  final IconData icon;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    final separator = argument.indexOf('=');
-    final hasNameAndValue = separator > 0;
-    final name = hasNameAndValue ? argument.substring(0, separator) : argument;
-    final value = hasNameAndValue ? argument.substring(separator + 1) : null;
-    final foreground = highlighted
-        ? const Color(0xFF176B43)
-        : const Color(0xFF263445);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: highlighted ? const Color(0xFFE8F6EE) : const Color(0xFFF6F8FA),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: highlighted ? const Color(0xFFB8E2C8) : const Color(0xFFE5EAF0),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 28,
-            child: Text(
-              '$number.',
-              style: const TextStyle(
-                color: Color(0xFF8793A1),
-                fontFamily: 'Consolas',
-                fontSize: 12,
-              ),
-            ),
-          ),
-          Expanded(
-            child: SelectableText.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: name,
-                    style: TextStyle(
-                      color: foreground,
-                      fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
-                    ),
-                  ),
-                  if (value != null)
-                    TextSpan(
-                      text: '=$value',
-                      style: TextStyle(color: foreground),
-                    ),
-                ],
-                style: const TextStyle(
-                  fontFamily: 'Consolas',
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          ),
-          if (highlighted) ...[
-            const SizedBox(width: 8),
-            const Icon(
-              Icons.check_circle,
-              size: 17,
-              color: Color(0xFF26845B),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyArguments extends StatelessWidget {
-  const _EmptyArguments();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
+  Widget build(BuildContext context) => Card(
+    child: Padding(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF6F8FA),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE5EAF0)),
-      ),
-      child: const Text(
-        'Приложение запущено без аргументов.',
-        style: TextStyle(color: Color(0xFF687586), fontSize: 13),
-      ),
-    );
-  }
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, color: color),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: color)),
+          const SizedBox(height: 6),
+          SelectableText(content, style: const TextStyle(fontFamily: 'Consolas', fontSize: 12)),
+        ])),
+      ]),
+    ),
+  );
 }
 
 class _ConnectionSettingsDialog extends StatefulWidget {
-  const _ConnectionSettingsDialog();
+  const _ConnectionSettingsDialog({required this.parameters});
+  final LaunchParameters parameters;
 
   @override
-  State<_ConnectionSettingsDialog> createState() =>
-      _ConnectionSettingsDialogState();
+  State<_ConnectionSettingsDialog> createState() => _ConnectionSettingsDialogState();
 }
 
-class _ConnectionSettingsDialogState
-    extends State<_ConnectionSettingsDialog> {
-  final _serverController = TextEditingController();
-  final _portController = TextEditingController(text: '1433');
-  final _databaseController = TextEditingController();
-  final _usernameController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _sqlAuthentication = true;
+class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
+  late final TextEditingController _server = TextEditingController(text: widget.parameters.server ?? '');
+  late final TextEditingController _database = TextEditingController(text: widget.parameters.database ?? '');
+  final _port = TextEditingController(text: '1433');
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  SqlServerAuthentication _authentication = SqlServerAuthentication.windowsCurrent;
   bool _encrypt = false;
-  bool _trustServerCertificate = true;
+  bool _trustCertificate = true;
 
   @override
   void dispose() {
-    _serverController.dispose();
-    _portController.dispose();
-    _databaseController.dispose();
-    _usernameController.dispose();
-    _passwordController.dispose();
+    _server.dispose(); _database.dispose(); _port.dispose(); _username.dispose(); _password.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Row(
-        children: [
-          Icon(Icons.storage_outlined, color: Color(0xFF1769AA)),
-          SizedBox(width: 10),
-          Text('Подключение к базе данных'),
-        ],
-      ),
-      content: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: _serverController,
-                decoration: const InputDecoration(
-                  labelText: 'Сервер',
-                  hintText: 'Например, MEDIALOG',
-                  prefixIcon: Icon(Icons.dns_outlined),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _portController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'TCP-порт'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _databaseController,
-                      decoration: const InputDecoration(labelText: 'База данных'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Авторизация SQL Server'),
-                value: _sqlAuthentication,
-                onChanged: (value) => setState(() => _sqlAuthentication = value),
-              ),
-              if (_sqlAuthentication) ...[
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _usernameController,
-                  decoration: const InputDecoration(labelText: 'Пользователь'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _passwordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Пароль'),
-                ),
-              ],
-              const Divider(height: 28),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Шифрование соединения'),
-                value: _encrypt,
-                onChanged: (value) => setState(() => _encrypt = value),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Доверять сертификату сервера'),
-                value: _trustServerCertificate,
-                onChanged: (value) =>
-                    setState(() => _trustServerCertificate = value),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Это окно пока демонстрационное: параметры не сохраняются, '
-                'проверка соединения ещё не подключена.',
-                style: TextStyle(
-                  color: Color(0xFF7B8794),
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Закрыть'),
-        ),
-      ],
-    );
+  void _submit() {
+    final port = int.tryParse(_port.text.trim());
+    if (_server.text.trim().isEmpty || _database.text.trim().isEmpty || port == null || port < 1 || port > 65535) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Проверь сервер, базу данных и TCP-порт.')));
+      return;
+    }
+    if (_authentication == SqlServerAuthentication.sqlServer && _username.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Укажи SQL-логин. Параметр user из запуска для этого не используется.')));
+      return;
+    }
+    Navigator.pop(context, SqlServerSettings(
+      host: _server.text.trim(), database: _database.text.trim(), port: port,
+      authentication: _authentication, username: _username.text, password: _password.text,
+      encrypt: _encrypt, trustServerCertificate: _trustCertificate,
+    ));
   }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Подключение к SQL Server'),
+    content: SizedBox(
+      width: 440,
+      child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: _server, decoration: const InputDecoration(labelText: 'Сервер', prefixIcon: Icon(Icons.dns_outlined))),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: TextField(controller: _port, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'TCP-порт'))),
+          const SizedBox(width: 12),
+          Expanded(child: TextField(controller: _database, decoration: const InputDecoration(labelText: 'База данных'))),
+        ]),
+        const SizedBox(height: 14),
+        DropdownButtonFormField<SqlServerAuthentication>(
+          value: _authentication,
+          decoration: const InputDecoration(labelText: 'Способ SQL-аутентификации'),
+          items: const [
+            DropdownMenuItem(value: SqlServerAuthentication.windowsCurrent, child: Text('Текущая учётная запись Windows')),
+            DropdownMenuItem(value: SqlServerAuthentication.sqlServer, child: Text('SQL Server Authentication')),
+          ],
+          onChanged: (value) => setState(() => _authentication = value ?? SqlServerAuthentication.windowsCurrent),
+        ),
+        if (_authentication == SqlServerAuthentication.sqlServer) ...[
+          const SizedBox(height: 12),
+          TextField(controller: _username, decoration: const InputDecoration(labelText: 'SQL-логин')),
+          const SizedBox(height: 12),
+          TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'SQL-пароль')),
+        ],
+        const Divider(height: 28),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Шифрование соединения'), value: _encrypt, onChanged: (value) => setState(() => _encrypt = value)),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Доверять сертификату сервера'), value: _trustCertificate, onChanged: (value) => setState(() => _trustCertificate = value)),
+        const SizedBox(height: 8),
+        const Text('Параметр user из Automedi является логином пользователя приложения, а не SQL-логином.', style: TextStyle(color: Color(0xFF687586), fontSize: 12)),
+      ])),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+      FilledButton(onPressed: _submit, child: const Text('Подключиться')),
+    ],
+  );
 }
