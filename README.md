@@ -34,11 +34,13 @@ The current development stage implements bridge startup, SQL Server authenticati
 The connection dialog exposes two independent compatibility controls:
 
 - Managed SNI selects the alternate Windows networking implementation built into Microsoft.Data.SqlClient. It does not enable TLS 1.0/1.1.
-- Legacy SQL Server compatibility is disabled by default. Only when explicitly enabled, a failed Microsoft.Data.SqlClient connection may be retried through the bundled FreeTDS DB-Library transport. The fallback is refused when Encrypt=true or TrustServerCertificate=false. FreeTDS first negotiates the highest supported TDS 7.x protocol and then tries TDS 4.2 for SQL Server 6.x-era endpoints.
+- Legacy TLS login compatibility is disabled by default. When explicitly enabled, FreeTDS may negotiate TLS 1.0 and lowers OpenSSL's cipher security level for the login handshake.
+- TDS 4.2 compatibility is a separate, disabled-by-default option for SQL Server 6.x-era endpoints. TDS 4.2 sends the login packet without TLS protection and lacks modern data types. It is never attempted unless this second option is explicitly enabled.
+- When either legacy option is enabled, a failed Microsoft.Data.SqlClient connection may be retried through the bundled FreeTDS DB-Library transport. The fallback is refused when Encrypt=true or TrustServerCertificate=false. FreeTDS first negotiates the highest supported TDS 7.x protocol.
 
 The FreeTDS transport lives inside the SQL Bridge process. It supports SQL Server authentication and current-process Windows integrated authentication, executes SQL commands through DB-Library, decodes result sets, and supports transaction begin/commit/rollback. The Flutter application still uses only the JSON Lines bridge protocol and does not load a Dart SQL driver.
 
-The fallback config permits TLS 1.0 and lowers OpenSSL's cipher security level for the legacy login handshake. TDS 4.2 predates the encrypted login packet and has fewer data types than TDS 7.x. The established session remains unencrypted unless the server forces encryption. This is a compatibility escape hatch, not a security upgrade. Prefer updating the SQL Server TLS stack. No claim is made that every historical SQL Server release has been tested.
+The TLS compatibility option permits TLS 1.0 and lowers OpenSSL's cipher security level only for the login handshake. The separate TDS 4.2 option permits a protocol whose login packet is not TLS-protected and which has fewer data types than TDS 7.x. The established session remains unencrypted unless the server forces encryption. These are compatibility escape hatches, not security upgrades. Prefer updating the SQL Server TLS stack. No claim is made that every historical SQL Server release has been tested.
 
 The build script downloads a pinned x64 FreeTDS DB-Library and its corresponding source license, verifies the binary's Git object id and the source archive SHA-256, then load-tests the native library from the published bridge before assembling the release. The native DLL and license are included under the release's `native` directory.
 
