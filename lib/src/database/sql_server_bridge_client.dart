@@ -55,8 +55,10 @@ class SqlServerBridgeClient {
     }
   }
 
-  Future<void> connect(SqlServerSettings settings) async {
-    await _request('connect', settings.toBridgeArguments());
+  Future<Map<String, Object?>> connect(SqlServerSettings settings) async {
+    final result = await _request('connect', settings.toBridgeArguments());
+    if (result is! Map) throw const FormatException('SQL Bridge вернул некорректный статус подключения.');
+    return result.cast<String, Object?>();
   }
 
   Future<void> beginTransaction() async {
