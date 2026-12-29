@@ -1,0 +1,213 @@
+using System.Data;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Data.SqlClient;
+
+internal static class Program
+{
+    private static readonly TextWriter ProtocolOutput = Console.Out;
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+    private static SqlConnection? _connection;
+
+    static Program() => Console.SetOut(Console.Error);
+
+    private static async Task<int> Main()
+    {
+        while (await Console.In.ReadLineAsync() is { } line)
+        {
+            var id = "";
+            try
+            {
+                using var document = JsonDocument.Parse(line);
+                var request = document.RootElement;
+                id = GetString(request, "id") ?? "";
+                var method = RequiredString(request, "method");
+                var args = request.TryGetProperty("args", out var value) ? value : default;
+                var result = await DispatchAsync(method, args);
+                WriteResponse(id, true, result, null);
+                if (method == "shutdown") break;
+            }
+            catch (Exception error)
+            {
+                WriteResponse(id, false, null, DescribeError(error));
+            }
+        }
+
+        await CloseAsync();
+        return 0;
+    }
+
+    private static async Task<object?> DispatchAsync(string method, JsonElement args)
+    {
+        switch (method)
+        {
+            case "ping":
+                return new { bridge = "Medialog.SqlBridge", protocolVersion = 1 };
+            case "connect":
+                await ConnectAsync(args);
+                return new { connected = true };
+            case "query":
+                return await QueryAsync(args);
+            case "serverInfo":
+                return await QueryAsync(JsonDocument.Parse("""
+                    {"sql":"SELECT DB_NAME() AS databaseName,
+                    CAST(SERVERPROPERTY('ProductVersion') AS varchar(50)) AS productVersion,
+                    CAST(SERVERPROPERTY('ProductLevel') AS varchar(50)) AS productLevel,
+                    CAST(SERVERPROPERTY('Edition') AS varchar(100)) AS edition"}
+                    """).RootElement);
+            case "close":
+                await CloseAsync();
+                return new { closed = true };
+            case "shutdown":
+                await CloseAsync();
+                return new { stopped = true };
+            default:
+                throw new InvalidOperationException($"Unknown bridge method '{method}'.");
+        }
+    }
+
+    private static async Task ConnectAsync(JsonElement args)
+    {
+        if (_connection is not null)
+            throw new InvalidOperationException("A SQL Server connection is already open.");
+
+        var host = RequiredString(args, "host");
+        var database = RequiredString(args, "database");
+        var port = args.TryGetProperty("port", out var portValue) && portValue.TryGetInt32(out var parsedPort)
+            ? parsedPort : 1433;
+        if (port is < 1 or > 65535)
+            throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
+
+        var authMode = GetString(args, "authMode") ?? "windowsCurrent";
+        var builder = new SqlConnectionStringBuilder
+        {
+            DataSource = $"tcp:{host},{port}",
+            InitialCatalog = database,
+            ApplicationName = "Medialog Planning Type Switcher",
+            ConnectTimeout = 15,
+            PersistSecurityInfo = false,
+            Encrypt = args.TryGetProperty("encrypt", out var encrypt) && encrypt.ValueKind == JsonValueKind.True,
+            TrustServerCertificate = !args.TryGetProperty("trustServerCertificate", out var trust) ||
+                                     trust.ValueKind == JsonValueKind.True
+        };
+
+        if (authMode == "sqlServer")
+        {
+            builder.IntegratedSecurity = false;
+            builder.UserID = RequiredString(args, "username");
+            builder.Password = RequiredString(args, "password");
+        }
+        else if (authMode == "windowsCurrent")
+        {
+            builder.IntegratedSecurity = true;
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                "Supported authentication modes are sqlServer and windowsCurrent.");
+        }
+
+        var connection = new SqlConnection(builder.ConnectionString);
+        try
+        {
+            await connection.OpenAsync();
+            _connection = connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task<object> QueryAsync(JsonElement args)
+    {
+        var connection = _connection
+            ?? throw new InvalidOperationException("SQL Server is not connected.");
+        var sql = RequiredString(args, "sql");
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.CommandTimeout = 30;
+
+        if (args.TryGetProperty("parameters", out var parameters) &&
+            parameters.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in parameters.EnumerateObject())
+            {
+                var name = property.Name.StartsWith('@') ? property.Name : "@" + property.Name;
+                var value = property.Value.ValueKind switch
+                {
+                    JsonValueKind.String => property.Value.GetString(),
+                    JsonValueKind.Number when property.Value.TryGetInt64(out var number) => number,
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    JsonValueKind.Null => DBNull.Value,
+                    _ => property.Value.GetRawText()
+                };
+                command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+            }
+        }
+
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<Dictionary<string, object?>>();
+        while (await reader.ReadAsync())
+        {
+            var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            for (var index = 0; index < reader.FieldCount; index++)
+                row[reader.GetName(index)] = Normalize(reader.GetValue(index));
+            rows.Add(row);
+        }
+        return rows;
+    }
+
+    private static object? Normalize(object value) => value switch
+    {
+        DBNull => null,
+        DateTime date => date.ToString("O"),
+        DateTimeOffset date => date.ToString("O"),
+        Guid guid => guid.ToString(),
+        byte[] bytes => Convert.ToBase64String(bytes),
+        _ => value
+    };
+
+    private static async Task CloseAsync()
+    {
+        var connection = _connection;
+        _connection = null;
+        if (connection is not null) await connection.DisposeAsync();
+    }
+
+    private static string RequiredString(JsonElement element, string name) =>
+        GetString(element, name) is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException($"Required field '{name}' is missing.");
+
+    private static string? GetString(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object &&
+        element.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string DescribeError(Exception error)
+    {
+        var details = new List<string> { $"{error.GetType().FullName}: {error.Message}" };
+        if (error is SqlException sql)
+        {
+            details.Insert(0, $"SQL Server error {sql.Number}, state {sql.State}, class {sql.Class}: {sql.Message}");
+            foreach (SqlError item in sql.Errors)
+                details.Add($"SQL detail {item.Number}/{item.State}: {item.Message}");
+        }
+        for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
+            details.Add($"Inner ({inner.GetType().FullName}, 0x{inner.HResult:X8}): {inner.Message}");
+        return string.Join(Environment.NewLine, details);
+    }
+
+    private static void WriteResponse(string id, bool ok, object? result, string? error)
+    {
+        ProtocolOutput.WriteLine(JsonSerializer.Serialize(new { id, ok, result, error }, JsonOptions));
+        ProtocolOutput.Flush();
+    }
+}
