@@ -2,8 +2,8 @@
 cmake_minimum_required(VERSION 3.14)
 project(planning_type_switcher LANGUAGES CXX)
 
-# The name of the executable created for the application. Change this to change
-# the on-disk name of your application.
+# Keep the CMake target name aligned with the Flutter project. The executable
+# filename is configured separately in windows/runner/CMakeLists.txt.
 set(BINARY_NAME "planning_type_switcher")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
