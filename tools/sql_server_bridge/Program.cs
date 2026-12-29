@@ -181,16 +181,22 @@ internal static class Program
 
     private static bool IsLegacyTlsLoginFailure(Exception error)
     {
+        var messages = new List<string>();
+        var hasSocketReset = false;
         for (Exception? current = error; current is not null; current = current.InnerException)
         {
-            if (current.Message.Contains("10054", StringComparison.OrdinalIgnoreCase) &&
-                current.Message.Contains("SSL", StringComparison.OrdinalIgnoreCase))
-                return true;
+            messages.Add(current.Message);
             if (current is System.ComponentModel.Win32Exception win32 &&
                 win32.NativeErrorCode == 10054)
-                return true;
+                hasSocketReset = true;
         }
-        return false;
+
+        var combined = string.Join(" ", messages);
+        var exactSocketReset = combined.Contains("10054", StringComparison.OrdinalIgnoreCase) ||
+                               hasSocketReset;
+        var sslProvider = combined.Contains("SSL Provider", StringComparison.OrdinalIgnoreCase) ||
+                         combined.Contains("SSL", StringComparison.OrdinalIgnoreCase);
+        return exactSocketReset && sslProvider;
     }
 
     private static async Task<object> QueryAsync(JsonElement args)
@@ -261,7 +267,7 @@ internal static class Program
         }
         var connection = _connection
             ?? throw new InvalidOperationException("SQL Server is not connected.");
-        _transaction = await connection.BeginTransactionAsync();
+        _transaction = connection.BeginTransaction();
     }
 
     private static async Task CommitTransactionAsync()
