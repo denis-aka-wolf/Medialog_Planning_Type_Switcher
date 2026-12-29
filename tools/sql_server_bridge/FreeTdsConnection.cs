@@ -34,6 +34,25 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private bool _disposed;
 
     public bool UsedTds42 { get; private set; }
+    public string NegotiatedTdsVersion
+    {
+        get
+        {
+            if (_dbProcess == IntPtr.Zero) return "";
+            return Native.dbtds(_dbProcess) switch
+            {
+                0x402 => "4.2",
+                0x500 => "5.0",
+                0x700 => "7.0",
+                0x701 => "7.1",
+                0x702 => "7.2",
+                0x703 => "7.3",
+                0x704 => "7.4",
+                0x800 => "8.0",
+                var value => $"0x{value:X}"
+            };
+        }
+    }
 
     public static string VerifyRuntime()
     {
@@ -570,6 +589,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         internal static extern void dbloginfree(IntPtr login);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr dbversion();
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int dbtds(IntPtr dbProcess);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlname(IntPtr login, IntPtr value, int which);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
