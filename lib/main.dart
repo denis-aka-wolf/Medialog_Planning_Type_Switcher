@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'src/database/sql_server_bridge_client.dart';
@@ -46,7 +48,8 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
 
   @override
   void dispose() {
-    _bridge?.close();
+    final bridge = _bridge;
+    if (bridge != null) unawaited(bridge.close());
     super.dispose();
   }
 
