@@ -69,8 +69,14 @@ if (-not (Test-Path $ArchivePath)) {
 }
 $ArchiveSha = (Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($ArchiveSha -ne $ExpectedArchiveSha) {
+    Write-Warning "Cached FreeTDS source archive failed its checksum. Downloading a fresh copy."
     Remove-Item -LiteralPath $ArchivePath -Force
-    throw "FreeTDS source archive integrity check failed. Expected $ExpectedArchiveSha, got $ArchiveSha."
+    Invoke-WebRequest -UseBasicParsing -Uri $ArchiveUrl -OutFile $ArchivePath
+    $ArchiveSha = (Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($ArchiveSha -ne $ExpectedArchiveSha) {
+        Remove-Item -LiteralPath $ArchivePath -Force
+        throw "FreeTDS source archive integrity check failed. Expected $ExpectedArchiveSha, got $ArchiveSha."
+    }
 }
 
 if (-not (Test-Path $LicensePath)) {
