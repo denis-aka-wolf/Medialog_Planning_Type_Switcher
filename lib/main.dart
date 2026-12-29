@@ -313,8 +313,8 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Разрешить TLS 1.0 при входе'),
-          subtitle: const Text('При необходимости разрешает TLS 1.0 и снижает уровень криптографической политики OpenSSL только для login handshake. По умолчанию выключено.', style: TextStyle(fontSize: 11)),
+          title: const Text('Разрешить TLS 1.0 для FreeTDS'),
+          subtitle: const Text('Разрешает TLS 1.0 и снижает уровень криптографической политики OpenSSL в FreeTDS. По умолчанию выключено.', style: TextStyle(fontSize: 11)),
           value: _allowLegacyTlsLogin,
           onChanged: (_encrypt || !_trustCertificate) ? null : (value) => setState(() => _allowLegacyTlsLogin = value),
         ),
@@ -322,7 +322,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              'ВНИМАНИЕ: TLS 1.0 и ослабленная криптографическая политика. Используй только для старых серверов, если обновить TLS на сервере невозможно.',
+              'ВНИМАНИЕ: ослабляется TLS negotiation. Если сервер принудительно шифрует сессию, она также может использовать устаревший TLS. Включай только для старых серверов.',
               style: TextStyle(color: Color(0xFFB42318), fontSize: 11, fontWeight: FontWeight.w600),
             ),
           ),
