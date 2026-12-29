@@ -293,7 +293,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
         ],
         const Divider(height: 28),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Шифрование соединения'), value: _encrypt, onChanged: (value) => setState(() { _encrypt = value; if (value) _allowLegacyTlsLogin = false; })),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Доверять сертификату сервера'), value: _trustCertificate, onChanged: (value) => setState(() => _trustCertificate = value)),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Доверять сертификату сервера'), value: _trustCertificate, onChanged: (value) => setState(() { _trustCertificate = value; if (!value) _allowLegacyTlsLogin = false; })),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Альтернативный сетевой механизм (Managed SNI)'),
@@ -306,7 +306,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           title: const Text('Совместимость со старым TLS при входе'),
           subtitle: const Text('Только после ошибки SSL Provider 10054. Включает TLS 1.0 и снижает уровень проверки криптографии на этапе входа. По умолчанию выключено.', style: TextStyle(fontSize: 11)),
           value: _allowLegacyTlsLogin,
-          onChanged: _encrypt ? null : (value) => setState(() => _allowLegacyTlsLogin = value),
+          onChanged: (_encrypt || !_trustCertificate) ? null : (value) => setState(() => _allowLegacyTlsLogin = value),
         ),
         if (_allowLegacyTlsLogin)
           const Padding(
