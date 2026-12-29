@@ -12,6 +12,8 @@ internal static class Program
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
     private static SqlConnection? _connection;
+    private static FreeTdsConnection? _legacyConnection;
+    private static bool _usedLegacyTlsLogin;
 
     static Program() => Console.SetOut(Console.Error);
 
@@ -49,7 +51,7 @@ internal static class Program
                 return new { bridge = "Medialog.SqlBridge", protocolVersion = 1, managedNetworkingSwitchAvailable = true };
             case "connect":
                 await ConnectAsync(args);
-                return new { connected = true };
+                return new { connected = true, transport = _usedLegacyTlsLogin ? "FreeTDS" : "Microsoft.Data.SqlClient", usedLegacyTlsLogin = _usedLegacyTlsLogin };
             case "query":
                 return await QueryAsync(args);
             case "serverInfo":
@@ -75,8 +77,9 @@ internal static class Program
 
     private static async Task ConnectAsync(JsonElement args)
     {
-        if (_connection is not null)
+        if (_connection is not null || _legacyConnection is not null)
             throw new InvalidOperationException("A SQL Server connection is already open.");
+        _usedLegacyTlsLogin = false;
 
         var host = RequiredString(args, "host");
         var database = RequiredString(args, "database");
@@ -128,6 +131,37 @@ internal static class Program
             await connection.OpenAsync();
             _connection = connection;
         }
+        catch (Exception error)
+        {
+            await connection.DisposeAsync();
+            if (!IsLegacyTlsLoginFailure(error) ||
+                !args.TryGetProperty("allowLegacyTlsLogin", out var allowLegacy) ||
+                allowLegacy.ValueKind != JsonValueKind.True)
+                throw;
+            if (builder.Encrypt)
+                throw new InvalidOperationException(
+                    "Legacy TLS login fallback is disabled when session encryption is requested.", error);
+            if (!builder.TrustServerCertificate)
+                throw new InvalidOperationException(
+                    "Legacy TLS login fallback currently requires TrustServerCertificate=true.", error);
+            await ConnectWithFreeTdsAsync(args, authMode, host, port, database);
+        }
+    }
+
+    private static async Task ConnectWithFreeTdsAsync(
+        JsonElement args, string authMode, string host, int port, string database)
+    {
+        var connection = new FreeTdsConnection();
+        try
+        {
+            await connection.ConnectAsync(
+                host, port, database, authMode,
+                GetString(args, "username"), GetString(args, "password"),
+                GetString(args, "applicationName") ?? "Medialog Planning Type Switcher",
+                RequiredString(args, "legacyTlsConfigPath"));
+            _legacyConnection = connection;
+            _usedLegacyTlsLogin = true;
+        }
         catch
         {
             await connection.DisposeAsync();
@@ -135,8 +169,27 @@ internal static class Program
         }
     }
 
+    private static bool IsLegacyTlsLoginFailure(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            if (current.Message.Contains("10054", StringComparison.OrdinalIgnoreCase) &&
+                current.Message.Contains("SSL", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (current is System.ComponentModel.Win32Exception win32 &&
+                win32.NativeErrorCode == 10054)
+                return true;
+        }
+        return false;
+    }
+
     private static async Task<object> QueryAsync(JsonElement args)
     {
+        if (_legacyConnection is not null)
+            return await _legacyConnection.QueryAsync(
+                RequiredString(args, "sql"),
+                args.TryGetProperty("parameters", out var legacyParameters)
+                    ? legacyParameters : default);
         var connection = _connection
             ?? throw new InvalidOperationException("SQL Server is not connected.");
         var sql = RequiredString(args, "sql");
@@ -188,8 +241,12 @@ internal static class Program
     private static async Task CloseAsync()
     {
         var connection = _connection;
+        var legacy = _legacyConnection;
         _connection = null;
+        _legacyConnection = null;
+        _usedLegacyTlsLogin = false;
         if (connection is not null) await connection.DisposeAsync();
+        if (legacy is not null) await legacy.DisposeAsync();
     }
 
     private static string RequiredString(JsonElement element, string name) =>
