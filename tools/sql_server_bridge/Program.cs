@@ -14,6 +14,7 @@ internal static class Program
     private static SqlConnection? _connection;
     private static FreeTdsConnection? _legacyConnection;
     private static bool _usedLegacyTlsLogin;
+    private static bool _usedLegacyTds42;
     private static SqlTransaction? _transaction;
     private static bool _legacyTransactionOpen;
 
@@ -55,7 +56,7 @@ internal static class Program
                 return new { freeTdsVersion = FreeTdsConnection.VerifyRuntime() };
             case "connect":
                 await ConnectAsync(args);
-                return new { connected = true, transport = _usedLegacyTlsLogin ? "FreeTDS" : "Microsoft.Data.SqlClient", usedLegacyTlsLogin = _usedLegacyTlsLogin };
+                return new { connected = true, transport = _legacyConnection is not null ? "FreeTDS" : "Microsoft.Data.SqlClient", usedLegacyTlsLogin = _usedLegacyTlsLogin, usedLegacyTds42 = _usedLegacyTds42 };
             case "query":
                 return await QueryAsync(args);
             case "beginTransaction":
@@ -93,6 +94,7 @@ internal static class Program
         if (_connection is not null || _legacyConnection is not null)
             throw new InvalidOperationException("A SQL Server connection is already open.");
         _usedLegacyTlsLogin = false;
+        _usedLegacyTds42 = false;
 
         var host = RequiredString(args, "host");
         var database = RequiredString(args, "database");
@@ -177,7 +179,8 @@ internal static class Program
                 GetString(args, "username"), GetString(args, "password"),
                 "Medialog Planning Type Switcher", allowLegacyTls, allowTds42);
             _legacyConnection = connection;
-            _usedLegacyTlsLogin = true;
+            _usedLegacyTlsLogin = allowLegacyTls;
+            _usedLegacyTds42 = connection.UsedTds42;
         }
         catch
         {
@@ -325,6 +328,7 @@ internal static class Program
         _connection = null;
         _legacyConnection = null;
         _usedLegacyTlsLogin = false;
+        _usedLegacyTds42 = false;
         _transaction = null;
         _legacyTransactionOpen = false;
         if (connection is not null) await connection.DisposeAsync();
