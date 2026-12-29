@@ -1,8 +1,7 @@
-name: planning_type_switcher
+﻿name: planning_type_switcher
 description: Desktop utility for reviewing and changing planning types.
 publish_to: none
-version: 0.1.13+14
-
+version: 0.1.14+15
 environment:
   sdk: ">=3.3.0 <4.0.0"
 
@@ -17,3 +16,4 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
