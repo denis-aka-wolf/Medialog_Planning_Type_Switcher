@@ -31,7 +31,9 @@ All SQL Server communication is routed through this bridge using a JSON Lines pr
 
 The current development stage implements bridge startup, SQL Server authentication (current Windows identity or SQL Server login), parameterized read-only queries, server diagnostics, and clean shutdown. Record modification is not enabled.
 
-Legacy TLS compatibility is a separate bridge-level implementation task. It must not be implemented by switching Flutter to a Dart SQL driver or by loading a Dart-native SQL module. Until the bridge-level legacy handshake is completed and validated, do not treat old-TLS compatibility as available.
+The connection dialog exposes the optional Managed SNI switch. It selects the alternate Windows networking implementation built into Microsoft.Data.SqlClient and is passed to the bridge before a connection is opened. It does not enable TLS 1.0/1.1 and is not a legacy TLS fallback.
+
+Legacy TLS compatibility remains unimplemented. It requires a bridge-hosted FreeTDS transport, including its native dependencies and a bridge-side implementation of authentication, query execution, result decoding, and transaction behavior. Do not treat old-TLS compatibility as available until that transport is implemented and tested against legacy servers.
 
 ## Build requirements
 
