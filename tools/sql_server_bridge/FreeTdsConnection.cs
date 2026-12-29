@@ -465,6 +465,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                 throw new FileNotFoundException(
                     "The bundled FreeTDS DB-Library was not found. Expected: " + nativeLibrary,
                     nativeLibrary);
+            VerifyRequiredExports(nativeLibrary);
 
             if (!_resolverSet)
             {
@@ -510,6 +511,33 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             Native.dbmsghandle(Marshal.GetFunctionPointerForDelegate(MessageCallback));
             _runtimeLegacyTlsLogin = allowLegacyTlsLogin;
             _runtimeInitialized = true;
+        }
+    }
+
+    private static void VerifyRequiredExports(string nativeLibrary)
+    {
+        var required = new[]
+        {
+            "dbsetifile", "dbinit", "dberrhandle", "dbmsghandle", "dbversion",
+            "dbtds", "dblogin", "dbsetlname", "dbsetlbool", "dbsetlversion",
+            "tdsdbopen", "dbloginfree", "dbcmd", "dbsqlexec", "dbresults",
+            "dbnumcols", "dbcolname", "dbcoltype", "dbnextrow", "dbdata",
+            "dbdatlen", "dbanydatecrack", "dbconvert", "dbclose", "dbexit",
+            "dbsetlogintime", "dbsettime"
+        };
+        var handle = NativeLibrary.Load(nativeLibrary);
+        try
+        {
+            foreach (var symbol in required)
+            {
+                if (!NativeLibrary.TryGetExport(handle, symbol, out _))
+                    throw new EntryPointNotFoundException(
+                        $"The bundled FreeTDS DB-Library is missing required export '{symbol}'.");
+            }
+        }
+        finally
+        {
+            NativeLibrary.Free(handle);
         }
     }
 
