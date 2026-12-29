@@ -13,6 +13,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private const int NoMoreRows = -2;
     private const int SybChar = 47;
     private const int SybImage = 34;
+    private const int SybText = 35;
     private const int SybBinary = 45;
     private const int SybVarBinary = 37;
     private const int SybIntN = 38;
