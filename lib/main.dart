@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'src/database/sql_server_bridge_client.dart';
 import 'src/database/sql_server_settings.dart';
@@ -273,7 +273,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
         ]),
         const SizedBox(height: 14),
         DropdownButtonFormField<SqlServerAuthentication>(
-          value: _authentication,
+          initialValue: _authentication,
           decoration: const InputDecoration(labelText: 'Способ SQL-аутентификации'),
           items: const [
             DropdownMenuItem(value: SqlServerAuthentication.windowsCurrent, child: Text('Текущая учётная запись Windows')),
