@@ -13,9 +13,11 @@ class SqlServerBridgeClient {
     );
     _process.stderr.transform(utf8.decoder).listen(_stderr.write);
     unawaited(_process.exitCode.then((code) {
-      if (!_closed) _failPending(StateError(
-        'SQL Bridge завершился с кодом $code. ${_stderr.toString()}',
-      ));
+      if (!_closed) {
+        _failPending(StateError(
+          'SQL Bridge завершился с кодом $code. ${_stderr.toString()}',
+        ));
+      }
     }));
   }
 
