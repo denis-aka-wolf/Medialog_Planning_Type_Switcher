@@ -70,6 +70,7 @@ if (Test-Path $ReleaseOutput) {
 }
 New-Item -ItemType Directory -Path $ReleaseOutput -Force | Out-Null
 Copy-Item -Path (Join-Path $FlutterRelease "*") -Destination $ReleaseOutput -Recurse -Force
+Copy-Item -LiteralPath $BridgeExecutable -Destination (Join-Path $ReleaseOutput "Medialog.SqlBridge.exe") -Force
 
 if (-not (Get-ChildItem -LiteralPath $ReleaseOutput -File -Recurse | Where-Object { $_.Extension -eq ".exe" })) {
     throw "Release copy verification failed: no EXE found in $ReleaseOutput"
