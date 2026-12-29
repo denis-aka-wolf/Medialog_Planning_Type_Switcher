@@ -51,6 +51,8 @@ internal static class Program
         {
             case "ping":
                 return new { bridge = "Medialog.SqlBridge", protocolVersion = 1, managedNetworkingSwitchAvailable = true };
+            case "verifyFreeTds":
+                return new { freeTdsVersion = FreeTdsConnection.VerifyRuntime() };
             case "connect":
                 await ConnectAsync(args);
                 return new { connected = true, transport = _usedLegacyTlsLogin ? "FreeTDS" : "Microsoft.Data.SqlClient", usedLegacyTlsLogin = _usedLegacyTlsLogin };
