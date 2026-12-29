@@ -33,7 +33,7 @@ class SqlServerSettings {
   /// Uses Microsoft.Data.SqlClient Managed SNI instead of its default Windows networking stack.
   /// This is not a legacy TLS 1.0/1.1 fallback.
   final bool useManagedNetworkingOnWindows;
-  /// Explicitly permits FreeTDS to negotiate legacy TLS 1.0 during login only.
+  /// Explicitly permits legacy TLS 1.0 in the FreeTDS connection process.
   /// Disabled by default and incompatible with Encrypt=true.
   final bool allowLegacyTlsLogin;
   /// Explicitly permits a TDS 4.2 login for SQL Server 6.x-era servers.
