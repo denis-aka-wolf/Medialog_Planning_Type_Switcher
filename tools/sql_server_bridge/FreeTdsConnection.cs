@@ -415,11 +415,6 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             var second = Field(9);
             var nanosecond = Field(10);
             var timezoneOffsetMinutes = Field(11);
-            var date = new DateTime(year, month, day, hour, minute, second,
-                DateTimeKind.Unspecified).AddTicks(nanosecond / 100);
-
-            if (type is SybDate or SybMsDate)
-                return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             if (type is SybTime or SybMsTime or SybBigTime)
             {
                 var time = new TimeSpan(
@@ -429,6 +424,11 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                     nanosecond / 100);
                 return time.ToString("c", CultureInfo.InvariantCulture);
             }
+
+            var date = new DateTime(year, month, day, hour, minute, second,
+                DateTimeKind.Unspecified).AddTicks(nanosecond / 100);
+            if (type is SybDate or SybMsDate)
+                return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             if (type == SybMsDateTimeOffset)
                 return new DateTimeOffset(date, TimeSpan.FromMinutes(timezoneOffsetMinutes))
                     .ToString("O", CultureInfo.InvariantCulture);
