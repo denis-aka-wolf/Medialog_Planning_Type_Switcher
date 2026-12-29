@@ -71,7 +71,7 @@ internal static class Program
             case "serverInfo":
             {
                 using var document = JsonDocument.Parse("""
-                    {"sql":"SELECT DB_NAME() AS databaseName, @@VERSION AS serverVersion"}
+                    {"sql":"SELECT @@VERSION AS serverVersion"}
                     """);
                 return await QueryAsync(document.RootElement);
             }
