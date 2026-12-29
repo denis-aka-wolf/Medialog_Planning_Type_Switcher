@@ -71,7 +71,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
     SqlServerBridgeClient? bridge;
     try {
       bridge = await SqlServerBridgeClient.start();
-      await bridge.connect(settings);
+      final connectionInfo = await bridge.connect(settings);
       final rows = await bridge.query('''
         SELECT DB_NAME() AS databaseName,
                CAST(SERVERPROPERTY('ProductVersion') AS varchar(50)) AS productVersion,
