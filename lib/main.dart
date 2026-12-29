@@ -383,7 +383,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           const SizedBox(height: 12),
           TextField(controller: _username, decoration: const InputDecoration(labelText: 'SQL-логин')),
           const SizedBox(height: 12),
-          TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'SQL-пароль')),
+          TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'SQL-пароль', helperText: 'Пароль не сохраняется в файле настроек.')),
         ],
         const Divider(height: 28),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Шифрование соединения'), value: _encrypt, onChanged: (value) => setState(() { _encrypt = value; if (value) { _allowLegacyTlsLogin = false; _allowLegacyTds42 = false; } })),
