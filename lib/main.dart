@@ -82,9 +82,12 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
           .map((entry) => '${entry.key}: ${entry.value ?? '—'}').join('\n');
       final transport = connectionInfo['transport']?.toString() ?? 'неизвестен';
       final legacyTls = connectionInfo['usedLegacyTlsLogin'] == true
-          ? '\nИспользован устаревший TLS login handshake.'
+          ? '\nВ режиме fallback разрешён TLS 1.0.'
           : '';
-      final info = 'Транспорт: $transport$legacyTls\n$serverDetails';
+      final legacyTds42 = connectionInfo['usedLegacyTds42'] == true
+          ? '\nИспользован TDS 4.2: login без TLS.'
+          : '';
+      final info = 'Транспорт: $transport$legacyTls$legacyTds42\n$serverDetails';
       final old = _bridge;
       _bridge = bridge;
       bridge = null;
