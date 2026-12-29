@@ -20,7 +20,7 @@ class SqlServerSettings {
   /// SQL Browser instance discovery is intentionally not used by the bridge.
   /// A named-instance suffix is removed; configure its TCP port explicitly.
   String get tcpHost {
-    final separator = host.indexOf(r'\\');
+    final separator = host.indexOf(String.fromCharCode(92));
     return separator < 0 ? host : host.substring(0, separator);
   }
   final String username;
