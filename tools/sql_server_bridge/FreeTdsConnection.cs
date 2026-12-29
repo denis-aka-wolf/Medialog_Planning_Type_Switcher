@@ -266,6 +266,9 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                 """, new UTF8Encoding(false));
 
             Environment.SetEnvironmentVariable("FREETDSCONF", configPath);
+            var configPointer = AllocUtf8(configPath);
+            try { Native.dbsetifile(configPointer); }
+            finally { Marshal.FreeHGlobal(configPointer); }
             if (Native.dbinit() != Succeed)
                 throw new InvalidOperationException("FreeTDS dbinit() failed.");
             Native.dberrhandle(Marshal.GetFunctionPointerForDelegate(ErrorCallback));
@@ -447,6 +450,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     {
         private const string Library = "sybdb.dll";
 
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void dbsetifile(IntPtr path);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbinit();
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
