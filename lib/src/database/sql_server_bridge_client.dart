@@ -59,6 +59,18 @@ class SqlServerBridgeClient {
     await _request('connect', settings.toBridgeArguments());
   }
 
+  Future<void> beginTransaction() async {
+    await _request('beginTransaction', const {});
+  }
+
+  Future<void> commitTransaction() async {
+    await _request('commitTransaction', const {});
+  }
+
+  Future<void> rollbackTransaction() async {
+    await _request('rollbackTransaction', const {});
+  }
+
   Future<List<Map<String, Object?>>> query(
     String sql, {
     Map<String, Object?> parameters = const {},
