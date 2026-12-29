@@ -12,6 +12,7 @@
     <AssemblyName>Medialog.SqlBridge</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="native\\**\\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <!-- Pin the transitive dependency to the security-fixed .NET 10 release. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
