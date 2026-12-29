@@ -26,6 +26,9 @@ $ReleaseFolderName = "Medialog_Planning_Type_Switcher_v$ReleaseVersion"
 $OutputRoot = Join-Path $RepoRoot "out"
 $ReleaseOutput = Join-Path $OutputRoot $ReleaseFolderName
 $FlutterRelease = Join-Path $RepoRoot "build\windows\x64\runner\Release"
+$BridgeProject = Join-Path $RepoRoot "tools\sql_server_bridge\Medialog.SqlBridge.csproj"
+$BridgePublish = Join-Path $RepoRoot "tools\sql_server_bridge\bin\Release\net10.0-windows\win-x64\publish"
+$BridgeExecutable = Join-Path $BridgePublish "Medialog.SqlBridge.exe"
 
 Write-Host ""
 Write-Host "==> Release version: $ReleaseVersion" -ForegroundColor Cyan
@@ -34,11 +37,27 @@ Write-Host "==> Output: out\$ReleaseFolderName" -ForegroundColor Cyan
 if (-not (Test-Path (Join-Path $RepoRoot "windows\runner\Runner.rc"))) {
     throw "Windows runner is missing. Run .\scripts\bootstrap_windows.ps1 first."
 }
+if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+    throw ".NET 10 SDK is required to publish the self-contained SQL Bridge."
+}
 
 Write-Host ""
-Write-Host "==> Resolve dependencies"
+Write-Host "==> Publish SQL Bridge (self-contained win-x64)"
+dotnet publish $BridgeProject -c Release -r win-x64 --self-contained true
+if ($LASTEXITCODE -ne 0) { throw "SQL Bridge publish failed." }
+if (-not (Test-Path $BridgeExecutable)) {
+    throw "SQL Bridge publish reported success, but Medialog.SqlBridge.exe was not found."
+}
+
+Write-Host ""
+Write-Host "==> Resolve Flutter dependencies"
 flutter pub get
 if ($LASTEXITCODE -ne 0) { throw "flutter pub get failed." }
+
+Write-Host ""
+Write-Host "==> Run tests"
+flutter test
+if ($LASTEXITCODE -ne 0) { throw "Flutter tests failed." }
 
 Write-Host ""
 Write-Host "==> Analyze"
@@ -54,17 +73,13 @@ if (-not (Test-Path $FlutterRelease)) {
     throw "Build reported success, but release directory was not found: $FlutterRelease"
 }
 
-$Executable = Join-Path $FlutterRelease "Medialog.PlanningTypeSwitcher.exe"
-if (-not (Test-Path $Executable)) {
-    $Executable = Get-ChildItem -LiteralPath $FlutterRelease -Filter "*.exe" -File |
-        Select-Object -First 1 -ExpandProperty FullName
-}
-if (-not $Executable) {
-    throw "Build output does not contain an executable."
+$MainExecutable = Join-Path $FlutterRelease "Medialog.PlanningTypeSwitcher.exe"
+if (-not (Test-Path $MainExecutable)) {
+    throw "Build output does not contain Medialog.PlanningTypeSwitcher.exe."
 }
 
 Write-Host ""
-Write-Host "==> Copy release files to out\$ReleaseFolderName"
+Write-Host "==> Assemble complete release in out\$ReleaseFolderName"
 if (Test-Path $ReleaseOutput) {
     Remove-Item -LiteralPath $ReleaseOutput -Recurse -Force
 }
@@ -72,13 +87,21 @@ New-Item -ItemType Directory -Path $ReleaseOutput -Force | Out-Null
 Copy-Item -Path (Join-Path $FlutterRelease "*") -Destination $ReleaseOutput -Recurse -Force
 Copy-Item -LiteralPath $BridgeExecutable -Destination (Join-Path $ReleaseOutput "Medialog.SqlBridge.exe") -Force
 
-if (-not (Get-ChildItem -LiteralPath $ReleaseOutput -File -Recurse | Where-Object { $_.Extension -eq ".exe" })) {
-    throw "Release copy verification failed: no EXE found in $ReleaseOutput"
+$ReleaseMain = Join-Path $ReleaseOutput "Medialog.PlanningTypeSwitcher.exe"
+$ReleaseBridge = Join-Path $ReleaseOutput "Medialog.SqlBridge.exe"
+if (-not (Test-Path $ReleaseMain)) {
+    throw "Release verification failed: main application executable is missing."
+}
+if (-not (Test-Path $ReleaseBridge)) {
+    throw "Release verification failed: SQL Bridge executable is missing."
+}
+if ((Get-Item -LiteralPath $ReleaseMain).Length -le 0 -or
+    (Get-Item -LiteralPath $ReleaseBridge).Length -le 0) {
+    throw "Release verification failed: an executable is empty."
 }
 
 Write-Host ""
-Write-Host "==> Build succeeded. Increment pubspec version and publish the version change."
-
+Write-Host "==> Build and artifact verification succeeded. Increment version."
 $NextPatch = $Version.Patch + 1
 $NextBuild = $Version.Build + 1
 $NextVersion = "$($Version.Major).$($Version.Minor).$NextPatch"
