@@ -27,6 +27,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private static readonly ErrorHandler ErrorCallback = OnError;
     private static readonly MessageHandler MessageCallback = OnMessage;
     private static bool _runtimeInitialized;
+    private static bool _runtimeLegacyTlsLogin;
     private static bool _resolverSet;
     private static string? _configDirectory;
 
@@ -38,7 +39,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         var probe = new FreeTdsConnection();
         try
         {
-            EnsureRuntime();
+            EnsureRuntime(allowLegacyTlsLogin: false);
             var version = Utf8(Native.dbversion());
             if (string.IsNullOrWhiteSpace(version))
                 throw new InvalidOperationException("FreeTDS loaded but did not report its version.");
@@ -77,19 +78,25 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     }
 
     public Task ConnectAsync(string host, int port, string database, string authMode,
-        string? username, string? password, string applicationName)
+        string? username, string? password, string applicationName,
+        bool allowLegacyTlsLogin, bool allowLegacyTds42)
     {
-        EnsureRuntime();
+        EnsureRuntime(allowLegacyTlsLogin);
         Native.dbsetlogintime(10);
         Native.dbsettime(30);
 
-        var attempts = new (string Name, byte? Version)[]
-        {
-            ("automatic TDS negotiation", null),
-            // FreeTDS auto negotiates the highest 7.x protocol. It deliberately
-            // does not probe TDS 4.2, which is still required by SQL Server 6.x.
-            ("TDS 4.2 compatibility", 3)
-        };
+        var attempts = allowLegacyTds42
+            ? new (string Name, byte? Version)[]
+              {
+                  ("automatic TDS negotiation", null),
+                  // FreeTDS auto negotiates the highest 7.x protocol. It deliberately
+                  // does not probe TDS 4.2, which is still required by SQL Server 6.x.
+                  ("TDS 4.2 compatibility", 3)
+              }
+            : new (string Name, byte? Version)[]
+              {
+                  ("automatic TDS negotiation", null)
+              };
         var failures = new List<string>();
 
         foreach (var attempt in attempts)
@@ -151,8 +158,11 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                 break;
         }
 
+        var attemptedProtocols = allowLegacyTds42
+            ? "automatic TDS negotiation and TDS 4.2"
+            : "automatic TDS negotiation";
         throw new InvalidOperationException(
-            "FreeTDS could not connect using automatic TDS negotiation or the legacy TDS 4.2 protocol." +
+            $"FreeTDS could not connect using {attemptedProtocols}." +
             Environment.NewLine + string.Join(Environment.NewLine, failures));
     }
 
@@ -256,11 +266,17 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         }
     }
 
-    private static void EnsureRuntime()
+    private static void EnsureRuntime(bool allowLegacyTlsLogin)
     {
         lock (RuntimeLock)
         {
-            if (_runtimeInitialized) return;
+            if (_runtimeInitialized)
+            {
+                if (_runtimeLegacyTlsLogin != allowLegacyTlsLogin)
+                    throw new InvalidOperationException(
+                        "The FreeTDS runtime is already initialized with a different legacy TLS policy.");
+                return;
+            }
 
             var nativeDirectory = Path.Combine(AppContext.BaseDirectory, "native");
             var nativeLibrary = Path.Combine(nativeDirectory, "sybdb.dll");
@@ -285,12 +301,15 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                 "Medialog.SqlBridge", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_configDirectory);
             var configPath = Path.Combine(_configDirectory, "freetds.conf");
-            File.WriteAllText(configPath, """
-                [global]
-                    tds version = auto
-                    enable tls v1 = yes
-                    openssl ciphers = DEFAULT@SECLEVEL=0
-                """, new UTF8Encoding(false));
+            var config = new StringBuilder()
+                .AppendLine("[global]")
+                .AppendLine("    tds version = auto");
+            if (allowLegacyTlsLogin)
+            {
+                config.AppendLine("    enable tls v1 = yes");
+                config.AppendLine("    openssl ciphers = DEFAULT@SECLEVEL=0");
+            }
+            File.WriteAllText(configPath, config.ToString(), new UTF8Encoding(false));
 
             Environment.SetEnvironmentVariable("FREETDSCONF", configPath);
             var configPointer = AllocUtf8(configPath);
@@ -300,6 +319,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                 throw new InvalidOperationException("FreeTDS dbinit() failed.");
             Native.dberrhandle(Marshal.GetFunctionPointerForDelegate(ErrorCallback));
             Native.dbmsghandle(Marshal.GetFunctionPointerForDelegate(MessageCallback));
+            _runtimeLegacyTlsLogin = allowLegacyTlsLogin;
             _runtimeInitialized = true;
         }
     }
@@ -462,6 +482,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             {
                 Native.dbexit();
                 _runtimeInitialized = false;
+                _runtimeLegacyTlsLogin = false;
                 if (_configDirectory is not null)
                 {
                     try { Directory.Delete(_configDirectory, recursive: true); }
