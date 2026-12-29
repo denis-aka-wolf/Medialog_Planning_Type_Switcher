@@ -1,6 +1,4 @@
-import 'dart:ui' show FontFeature;
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main(List<String> arguments) {
   WidgetsFlutterBinding.ensureInitialized();
