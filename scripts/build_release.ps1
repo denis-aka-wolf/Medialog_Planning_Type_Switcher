@@ -44,7 +44,6 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 Write-Host ""
 Write-Host "==> Prepare and verify pinned FreeTDS runtime"
 & (Join-Path $PSScriptRoot "prepare_freetds.ps1")
-if ($LASTEXITCODE -ne 0) { throw "FreeTDS runtime preparation failed." }
 
 Write-Host ""
 Write-Host "==> Publish SQL Bridge (self-contained win-x64)"
@@ -102,7 +101,9 @@ $BridgeNative = Join-Path $BridgePublish "native"
 if (-not (Test-Path (Join-Path $BridgeNative "sybdb.dll"))) {
     throw "SQL Bridge publish output does not contain native\\sybdb.dll."
 }
-Copy-Item -LiteralPath $BridgeNative -Destination (Join-Path $ReleaseOutput "native") -Recurse -Force
+$ReleaseNative = Join-Path $ReleaseOutput "native"
+New-Item -ItemType Directory -Path $ReleaseNative -Force | Out-Null
+Copy-Item -Path (Join-Path $BridgeNative "*") -Destination $ReleaseNative -Recurse -Force
 
 $ReleaseMain = Join-Path $ReleaseOutput "Medialog.PlanningTypeSwitcher.exe"
 $ReleaseBridge = Join-Path $ReleaseOutput "Medialog.SqlBridge.exe"
