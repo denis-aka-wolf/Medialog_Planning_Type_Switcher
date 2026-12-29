@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 internal sealed class FreeTdsConnection : IAsyncDisposable
 {
@@ -11,7 +10,6 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private const int Row = -1;
     private const int NoMoreRows = -2;
     private const int SybChar = 47;
-    private const int SetHost = 1;
     private const int SetUser = 2;
     private const int SetPassword = 3;
     private const int SetApplication = 5;
@@ -25,6 +23,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     private static readonly ErrorHandler ErrorCallback = OnError;
     private static readonly MessageHandler MessageCallback = OnMessage;
     private static bool _runtimeInitialized;
+    private static bool _resolverSet;
     private static string? _configDirectory;
 
     private IntPtr _dbProcess;
@@ -57,7 +56,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
     }
 
     public Task ConnectAsync(string host, int port, string database, string authMode,
-        string? username, string? password, string applicationName, string _)
+        string? username, string? password, string applicationName)
     {
         EnsureRuntime();
         DrainDiagnostics();
@@ -69,7 +68,6 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         {
             SetLoginString(login, applicationName, SetApplication);
             SetLoginString(login, database, SetDatabase);
-            SetLoginString(login, host, SetHost);
             if (authMode == "sqlServer")
             {
                 SetLoginString(login, username ?? "", SetUser);
@@ -225,13 +223,17 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                     "The bundled FreeTDS DB-Library was not found. Expected: " + nativeLibrary,
                     nativeLibrary);
 
-            NativeLibrary.SetDllImportResolver(typeof(FreeTdsConnection).Assembly,
-                (name, assembly, searchPath) =>
-                {
-                    if (name.Equals("sybdb.dll", StringComparison.OrdinalIgnoreCase))
-                        return NativeLibrary.Load(nativeLibrary);
-                    return IntPtr.Zero;
-                });
+            if (!_resolverSet)
+            {
+                NativeLibrary.SetDllImportResolver(typeof(FreeTdsConnection).Assembly,
+                    (name, assembly, searchPath) =>
+                    {
+                        if (name.Equals("sybdb.dll", StringComparison.OrdinalIgnoreCase))
+                            return NativeLibrary.Load(nativeLibrary);
+                        return IntPtr.Zero;
+                    });
+                _resolverSet = true;
+            }
 
             _configDirectory = Path.Combine(Path.GetTempPath(),
                 "Medialog.SqlBridge", Guid.NewGuid().ToString("N"));
@@ -240,6 +242,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             File.WriteAllText(configPath, """
                 [global]
                     tds version = auto
+                    client charset = UTF-8
                     encryption = off
                     enable tls v1 = yes
                     openssl ciphers = DEFAULT@SECLEVEL=0
