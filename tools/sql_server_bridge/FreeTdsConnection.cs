@@ -80,64 +80,80 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         string? username, string? password, string applicationName)
     {
         EnsureRuntime();
-        DrainDiagnostics();
-        var login = Native.dblogin();
-        if (login == IntPtr.Zero)
-            throw Error("FreeTDS could not allocate a login record.");
+        Native.dbsetlogintime(10);
+        Native.dbsettime(30);
 
-        try
+        var attempts = new (string Name, byte? Version)[]
         {
-            SetLoginString(login, applicationName, SetApplication);
-            SetLoginString(login, "UTF-8", SetCharset);
-            SetLoginString(login, database, SetDatabase);
-            if (authMode == "sqlServer")
-            {
-                SetLoginString(login, username ?? "", SetUser);
-                SetLoginString(login, password ?? "", SetPassword);
-            }
-            else if (authMode == "windowsCurrent")
-            {
-                if (Native.dbsetlbool(login, 1, SetNetworkAuthentication) != Succeed)
-                    throw Error("FreeTDS could not enable Windows integrated authentication.");
-            }
-            else
-            {
-                throw new InvalidOperationException($"Unsupported authentication mode: {authMode}");
-            }
+            ("automatic TDS negotiation", null),
+            // FreeTDS auto negotiates the highest 7.x protocol. It deliberately
+            // does not probe TDS 4.2, which is still required by SQL Server 6.x.
+            ("TDS 4.2 compatibility", 3)
+        };
+        var failures = new List<string>();
 
-            if (Native.dbsetlshort(login, port, SetPort) != Succeed)
-                throw Error("FreeTDS rejected the configured TCP port.");
+        foreach (var attempt in attempts)
+        {
+            DrainDiagnostics();
+            var login = Native.dblogin();
+            if (login == IntPtr.Zero)
+                throw Error("FreeTDS could not allocate a login record.");
 
-            Native.dbsetlogintime(15);
-            Native.dbsettime(30);
-            var server = AllocUtf8(host);
             try
             {
-                _dbProcess = Native.tdsdbopen(login, server, 1);
+                SetLoginString(login, applicationName, SetApplication);
+                SetLoginString(login, "UTF-8", SetCharset);
+                SetLoginString(login, database, SetDatabase);
+                if (authMode == "sqlServer")
+                {
+                    SetLoginString(login, username ?? "", SetUser);
+                    SetLoginString(login, password ?? "", SetPassword);
+                }
+                else if (authMode == "windowsCurrent")
+                {
+                    if (Native.dbsetlbool(login, 1, SetNetworkAuthentication) != Succeed)
+                        throw Error("FreeTDS could not enable Windows integrated authentication.");
+                }
+                else
+                {
+                    throw new InvalidOperationException($"Unsupported authentication mode: {authMode}");
+                }
+
+                if (Native.dbsetlshort(login, port, SetPort) != Succeed)
+                    throw Error("FreeTDS rejected the configured TCP port.");
+                if (attempt.Version.HasValue &&
+                    Native.dbsetlversion(login, attempt.Version.Value) != Succeed)
+                    throw Error($"FreeTDS rejected {attempt.Name}.");
+
+                var server = AllocUtf8(host);
+                try
+                {
+                    _dbProcess = Native.tdsdbopen(login, server, 1);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(server);
+                }
+
+                if (_dbProcess != IntPtr.Zero)
+                    return Task.CompletedTask;
             }
             finally
             {
-                Marshal.FreeHGlobal(server);
+                Native.dbloginfree(login);
             }
 
-            if (_dbProcess == IntPtr.Zero)
-                throw Error("FreeTDS could not open the SQL Server connection.");
-        }
-        catch
-        {
-            if (_dbProcess != IntPtr.Zero)
-            {
-                Native.dbclose(_dbProcess);
-                _dbProcess = IntPtr.Zero;
-            }
-            throw;
-        }
-        finally
-        {
-            Native.dbloginfree(login);
+            var diagnostics = DescribeDiagnostics();
+            failures.Add($"{attempt.Name}: {diagnostics}");
+            if (diagnostics.Contains("18456", StringComparison.OrdinalIgnoreCase) ||
+                diagnostics.Contains("Login failed", StringComparison.OrdinalIgnoreCase) ||
+                diagnostics.Contains("login incorrect", StringComparison.OrdinalIgnoreCase))
+                break;
         }
 
-        return Task.CompletedTask;
+        throw new InvalidOperationException(
+            "FreeTDS could not connect using automatic TDS negotiation or the legacy TDS 4.2 protocol." +
+            Environment.NewLine + string.Join(Environment.NewLine, failures));
     }
 
     public Task<List<Dictionary<string, object?>>> QueryAsync(string sql, JsonElement parameters)
@@ -479,6 +495,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         internal static extern int dbsetlbool(IntPtr login, int value, int which);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlshort(IntPtr login, int value, int which);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int dbsetlversion(IntPtr login, byte version);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int dbsetlogintime(int seconds);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
