@@ -237,7 +237,7 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             throw new InvalidOperationException("FreeTDS is not connected.");
 
         DrainDiagnostics();
-        var commandText = BindParameters(sql, parameters);
+        var commandText = BindParameters(sql, parameters, useUnicodeLiterals: !UsedTds42);
         var command = AllocUtf8(commandText);
         try
         {
@@ -572,14 +572,14 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         }
     }
 
-    private static string BindParameters(string sql, JsonElement parameters)
+    private static string BindParameters(string sql, JsonElement parameters, bool useUnicodeLiterals)
     {
         if (parameters.ValueKind != JsonValueKind.Object ||
             !parameters.EnumerateObject().Any())
             return sql;
 
         var values = parameters.EnumerateObject()
-            .ToDictionary(item => item.Name.TrimStart('@'), item => ToSqlLiteral(item.Value),
+            .ToDictionary(item => item.Name.TrimStart('@'), item => ToSqlLiteral(item.Value, useUnicodeLiterals),
                 StringComparer.OrdinalIgnoreCase);
 
         var output = new StringBuilder(sql.Length + 128);
@@ -660,13 +660,13 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
         return output.ToString();
     }
 
-    private static string ToSqlLiteral(JsonElement value) => value.ValueKind switch
+    private static string ToSqlLiteral(JsonElement value, bool useUnicodeLiterals) => value.ValueKind switch
     {
         JsonValueKind.Null => "NULL",
         JsonValueKind.True => "1",
         JsonValueKind.False => "0",
         JsonValueKind.Number => value.GetRawText(),
-        JsonValueKind.String => "N'" + (value.GetString() ?? "").Replace("'", "''") + "'",
+        JsonValueKind.String => (useUnicodeLiterals ? "N'" : "'") + (value.GetString() ?? "").Replace("'", "''") + "'",
         _ => throw new NotSupportedException(
             "FreeTDS fallback accepts scalar SQL parameters only (string, number, boolean or null).")
     };
