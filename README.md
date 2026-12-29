@@ -1,43 +1,69 @@
 # Medialog Planning Type Switcher
 
-A Windows desktop utility for working with planning types.
+Windows desktop utility for inspecting launch parameters and working with planning types.
 
-## Current prototype
+## Launch parameters
 
-The first prototype verifies command-line argument delivery from the calling application.
+The application retains every argument in its original order, including repeated keys, arguments without an equals sign, and the complete value after the first equals sign.
 
-Recognized arguments:
+Recognized parameters:
 
 - `AF_CURRENT_PLANNING`
 - `AF_CURRENT_PLANNING_DATE`
 - `AF_CURRENT_PLANNING_PATIENT`
+- `ServerName`
+- `DataBase`
+- `user`
 
-All received command-line arguments are displayed in the main window. The settings icon opens a prototype database connection dialog.
+The three `AF_CURRENT_PLANNING...` values are highlighted in the diagnostic view. `ServerName` and `DataBase` provide connection defaults. `user` is the Medialog application user's login. It is not a SQL Server authentication login and is never used as one.
 
-Database connectivity, persistent settings, data loading, and record modification are not enabled in this prototype.
+Quote values that may contain spaces in the calling application's command line:
 
-## Development
+```text
+AF_CURRENT_PLANNING=%AF_CURRENT_PLANNING% AF_CURRENT_PLANNING_DATE="%AF_CURRENT_PLANNING_DATE%" AF_CURRENT_PLANNING_PATIENT=%AF_CURRENT_PLANNING_PATIENT% ServerName="%Имя сервера БД%" DataBase="%Имя БД%" user="%Имя пользователя%"
+```
 
-Requirements:
+## SQL Bridge
+
+The Flutter application starts `Medialog.SqlBridge.exe` automatically. The bridge is a self-contained Windows x64 .NET process and is shipped next to the main executable. No separate .NET Runtime installation is required on the target workstation.
+
+All SQL Server communication is routed through this bridge using a JSON Lines protocol over standard input/output. Diagnostic output is written to standard error. The Dart application does not use a SQL Server driver.
+
+The current development stage implements bridge startup, SQL Server authentication (current Windows identity or SQL Server login), parameterized read-only queries, server diagnostics, and clean shutdown. Record modification is not enabled.
+
+Legacy TLS compatibility is a separate bridge-level implementation task. It must not be implemented by switching Flutter to a Dart SQL driver or by loading a Dart-native SQL module. Until the bridge-level legacy handshake is completed and validated, do not treat old-TLS compatibility as available.
+
+## Build requirements
 
 - Flutter SDK with Windows desktop support
 - Visual Studio with the Desktop development with C++ workload
+- .NET 10 SDK (used at build time only)
 
-Generate the Windows runner once:
+Build the release:
+
+```powershell
+.\\scripts\\build_release.ps1
+```
+
+The script publishes the self-contained SQL Bridge, analyzes and builds the Flutter application, and assembles the complete release in:
+
+```text
+out\\Medialog_Planning_Type_Switcher_v<version>
+```
+
+Only after all build and artifact checks succeed does the script increment the version in `pubspec.yaml`, commit that version change, and push it.
+
+## Development
+
+Generate the Windows runner once if it is absent:
 
 ```powershell
 flutter create --platforms=windows --project-name planning_type_switcher .
 ```
 
-Run:
+Resolve dependencies and run:
 
 ```powershell
 flutter pub get
 flutter run -d windows -- AF_CURRENT_PLANNING=1381930 AF_CURRENT_PLANNING_DATE=12.01.2027 AF_CURRENT_PLANNING_PATIENT=70255
-```
-
-Build:
-
-```powershell
-flutter build windows --release
 ```
