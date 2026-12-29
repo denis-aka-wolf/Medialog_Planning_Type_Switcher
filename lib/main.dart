@@ -308,8 +308,8 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Совместимость со старым TLS при входе'),
-          subtitle: const Text('Только после ошибки SSL Provider 10054. Включает TLS 1.0 и снижает уровень проверки криптографии на этапе входа. По умолчанию выключено.', style: TextStyle(fontSize: 11)),
+          title: const Text('Совместимость со старыми SQL Server'),
+          subtitle: const Text('При ошибке подключения включает FreeTDS: автоматическое согласование TDS и резервный TDS 4.2. Разрешает TLS 1.0 для login handshake. По умолчанию выключено.', style: TextStyle(fontSize: 11)),
           value: _allowLegacyTlsLogin,
           onChanged: (_encrypt || !_trustCertificate) ? null : (value) => setState(() => _allowLegacyTlsLogin = value),
         ),
@@ -317,7 +317,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              'ВНИМАНИЕ: ослабляется защита только login handshake. Не включай эту опцию без необходимости. Для полноценной защиты обнови TLS на SQL Server.',
+              'ВНИМАНИЕ: разрешается TLS 1.0 и устаревший TDS 4.2. Это может отключить проверку сертификата на старом login handshake и ограничить типы данных. Используй только для старых серверов.',
               style: TextStyle(color: Color(0xFFB42318), fontSize: 11, fontWeight: FontWeight.w600),
             ),
           ),
