@@ -302,10 +302,12 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
                 _resolverSet = true;
             }
 
+            var configId = Guid.NewGuid().ToString("N");
             _configDirectory = Path.Combine(Path.GetTempPath(),
-                "Medialog.SqlBridge", Guid.NewGuid().ToString("N"));
+                "Medialog.SqlBridge", configId);
             Directory.CreateDirectory(_configDirectory);
             var configPath = Path.Combine(_configDirectory, "freetds.conf");
+            var nativeConfigPath = GetDbLibraryPath(configPath);
             var config = new StringBuilder()
                 .AppendLine("[global]")
                 .AppendLine("    tds version = auto");
@@ -316,8 +318,8 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             }
             File.WriteAllText(configPath, config.ToString(), new UTF8Encoding(false));
 
-            Environment.SetEnvironmentVariable("FREETDSCONF", configPath);
-            var configPointer = AllocUtf8(configPath);
+            Environment.SetEnvironmentVariable("FREETDSCONF", nativeConfigPath);
+            var configPointer = AllocUtf8(nativeConfigPath);
             try { Native.dbsetifile(configPointer); }
             finally { Marshal.FreeHGlobal(configPointer); }
             if (Native.dbinit() != Succeed)
@@ -328,6 +330,57 @@ internal sealed class FreeTdsConnection : IAsyncDisposable
             _runtimeInitialized = true;
         }
     }
+
+    private static string GetDbLibraryPath(string path)
+    {
+        if (path.All(character => character <= 0x7f)) return path;
+
+        var buffer = new StringBuilder(32768);
+        var length = GetShortPathName(path, buffer, (uint)buffer.Capacity);
+        if (length > 0 && length < buffer.Capacity)
+        {
+            var shortPath = buffer.ToString();
+            if (shortPath.All(character => character <= 0x7f))
+                return shortPath;
+        }
+
+        // Some Windows installations disable 8.3 names on the user profile
+        // volume. Try the system Temp directory, which normally has an ASCII
+        // path and grants standard users create-file access.
+        var windowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var fallbackDirectory = Path.Combine(windowsDirectory, "Temp",
+            "Medialog.SqlBridge", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(fallbackDirectory);
+            var fallbackPath = Path.Combine(fallbackDirectory, "freetds.conf");
+            if (fallbackPath.All(character => character <= 0x7f))
+            {
+                if (_configDirectory is not null &&
+                    !string.Equals(_configDirectory, fallbackDirectory, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { Directory.Delete(_configDirectory, recursive: true); }
+                    catch { }
+                }
+                _configDirectory = fallbackDirectory;
+                return fallbackPath;
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Fall through to the explicit error below.
+        }
+
+        throw new IOException(
+            "FreeTDS needs an ASCII path for freetds.conf on Windows, but this " +
+            "machine has no usable 8.3 short path and the system Temp directory " +
+            "is not writable. Enable 8.3 names or grant write access to C:\\Windows\\Temp.");
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "GetShortPathNameW",
+        CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetShortPathName(
+        string longPath, StringBuilder shortPath, uint bufferLength);
 
     private static void SetLoginString(IntPtr login, string value, int field)
     {
