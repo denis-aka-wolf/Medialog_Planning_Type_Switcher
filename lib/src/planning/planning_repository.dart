@@ -431,7 +431,7 @@ class PlanningRepository {
                  CONVERT(nvarchar(max), @newExamName)
             THEN 1 ELSE 0
           END
-            AS REFERRAL_DESCRIPTION_MATCH,
+            AS REFERRAL_DESCRIPTION_MATCH
         FROM PLANNING P
         INNER JOIN PATDIREC D
           ON D.PLANNING_ID = P.PLANNING_ID
