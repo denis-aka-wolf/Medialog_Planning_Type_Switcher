@@ -66,6 +66,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
   String? _medialogUserName;
   int? _selectedExamId;
   bool _savingExamType = false;
+  String? _saveError;
 
   @override
   void initState() {
@@ -146,6 +147,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       _availableExamTypes = const [];
       _selectedExamId = null;
       _savingExamType = false;
+      _saveError = null;
       _planningError = null;
       _medialogUserName = null;
       _loadingPlanning = false;
@@ -328,7 +330,10 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       return;
     }
 
-    setState(() => _savingExamType = true);
+    setState(() {
+      _savingExamType = true;
+      _saveError = null;
+    });
     try {
       await PlanningRepository(bridge).saveExamType(
         planningId: record.id,
@@ -340,14 +345,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       if (!mounted) return;
       await _closeWindow();
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Не удалось сохранить вид направления: $error'),
-            duration: const Duration(seconds: 8),
-          ),
-        );
-      }
+      if (mounted) setState(() => _saveError = error.toString());
     } finally {
       if (mounted) setState(() => _savingExamType = false);
     }
@@ -442,6 +440,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                       launchParameters: parameters,
                       selectedExamId: _selectedExamId,
                       saving: _savingExamType,
+                      saveError: _saveError,
                       onSelectExamType: (id) => setState(() => _selectedExamId = id),
                       onSaveExamType: _saveExamType,
                     ),
@@ -538,6 +537,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
     required this.launchParameters,
     required this.selectedExamId,
     required this.saving,
+    required this.saveError,
     required this.onSelectExamType,
     required this.onSaveExamType,
   });
@@ -549,6 +549,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
   final LaunchParameters launchParameters;
   final int? selectedExamId;
   final bool saving;
+  final String? saveError;
   final ValueChanged<int> onSelectExamType;
   final VoidCallback onSaveExamType;
 
@@ -782,6 +783,45 @@ class _PlanningDetailsPanel extends StatelessWidget {
                     child: Text('Выбранный вариант недоступен. Выбери вид направления из списка.',
                       style: TextStyle(color: Color(0xFFB42318), fontSize: 12)),
                   ),
+                if (saveError != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF1F0),
+                      border: Border.all(color: const Color(0xFFE7A6A1)),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 18),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text('Ошибка сохранения', style: TextStyle(
+                              color: Color(0xFFB42318), fontWeight: FontWeight.w700)),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => Clipboard.setData(ClipboardData(text: saveError!)),
+                            icon: const Icon(Icons.copy, size: 16),
+                            label: const Text('Копировать'),
+                          ),
+                        ]),
+                        const SizedBox(height: 6),
+                        SelectableText(
+                          saveError!,
+                          style: const TextStyle(
+                            fontFamily: 'Consolas',
+                            fontSize: 12,
+                            color: Color(0xFF7A271A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 Align(
                   alignment: Alignment.centerRight,
