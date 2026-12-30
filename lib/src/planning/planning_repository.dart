@@ -282,8 +282,9 @@ class PlanningRepository {
           'Не удалось проверить структуру MYMED_PLANNING_BACKUP. Изменение PLANNING отменено.',
         );
       }
+      final quotedBackupSchema = backupSchema.replaceAll(']', ']]');
       final quotedBackupTable =
-          '[${backupSchema.replaceAll(']', ']]')}].[MYMED_PLANNING_BACKUP]';
+          '[$quotedBackupSchema].[MYMED_PLANNING_BACKUP]';
 
       final backupResult = await _bridge.query('''
         INSERT INTO $quotedBackupTable
