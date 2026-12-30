@@ -52,9 +52,23 @@ if ($LASTEXITCODE -ne 0) { throw "SQL Bridge publish failed." }
 if (-not (Test-Path $BridgeExecutable)) {
     throw "SQL Bridge publish reported success, but Medialog.SqlBridge.exe was not found."
 }
+# .NET single-file publish does not reliably preserve the native/ subdirectory
+# for Content items. Stage the verified runtime payload explicitly so the
+# resolver in FreeTdsConnection can load AppContext.BaseDirectory/native/sybdb.dll.
+$NativeSource = Join-Path $RepoRoot "tools\sql_server_bridge\native"
+$NativeDllSource = Join-Path $NativeSource "sybdb.dll"
+if (-not (Test-Path -LiteralPath $NativeDllSource)) {
+    throw "Prepared FreeTDS runtime is missing: $NativeDllSource"
+}
 $BridgeNative = Join-Path $BridgePublish "native"
+if (Test-Path -LiteralPath $BridgeNative) {
+    Remove-Item -LiteralPath $BridgeNative -Recurse -Force
+}
+New-Item -ItemType Directory -Path $BridgeNative -Force | Out-Null
+Copy-Item -Path (Join-Path $NativeSource "*") -Destination $BridgeNative -Recurse -Force
+
 if (-not (Test-Path (Join-Path $BridgeNative "sybdb.dll"))) {
-    throw "SQL Bridge publish did not stage native\\sybdb.dll."
+    throw "Failed to stage native\sybdb.dll beside the SQL Bridge publish output."
 }
 foreach ($RequiredNativeFile in @(
     "FreeTDS-COPYING.LIB.txt",
