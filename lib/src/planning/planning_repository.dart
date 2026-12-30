@@ -426,7 +426,10 @@ class PlanningRepository {
         SELECT
           P.PL_EXAM_ID AS PLANNING_EXAM_ID,
           D.PL_EXAM_ID AS REFERRAL_EXAM_ID,
-          LTRIM(RTRIM(CONVERT(nvarchar(max), D.DESCRIPTION))) AS REFERRAL_DESCRIPTION
+          CASE WHEN D.DESCRIPTION = @newExamName THEN 1 ELSE 0 END
+            AS REFERRAL_DESCRIPTION_MATCH,
+          CONVERT(varchar(max), CONVERT(varbinary(max), D.DESCRIPTION), 2)
+            AS REFERRAL_DESCRIPTION_HEX
         FROM PLANNING P
         INNER JOIN PATDIREC D
           ON D.PLANNING_ID = P.PLANNING_ID
@@ -436,19 +439,21 @@ class PlanningRepository {
       ''', parameters: {
         'planningId': planningId,
         'referralId': referralId,
+        'newExamName': newExamName,
       });
       final verified = verificationRows.length == 1
           ? verificationRows.single
           : <String, Object?>{};
       final verifiedPlanningExamId = asInt(verified['PLANNING_EXAM_ID']);
       final verifiedReferralExamId = asInt(verified['REFERRAL_EXAM_ID']);
-      final actualDescription =
-          verified['REFERRAL_DESCRIPTION']?.toString() ?? 'NULL';
-      final verifiedDescription = actualDescription.trim();
+      final descriptionMatches =
+          asInt(verified['REFERRAL_DESCRIPTION_MATCH']) == 1;
+      final descriptionHex =
+          verified['REFERRAL_DESCRIPTION_HEX']?.toString() ?? 'NULL';
       if (verificationRows.length != 1 ||
           verifiedPlanningExamId != newExamId ||
           verifiedReferralExamId != newExamId ||
-          verifiedDescription != newExamName.trim()) {
+          !descriptionMatches) {
         throw StateError(
           'Проверка после UPDATE не совпала. '
           'Ожидалось: PLANNING.PL_EXAM_ID=$newExamId, '
@@ -457,7 +462,8 @@ class PlanningRepository {
           'Получено: строк проверки=${verificationRows.length}, '
           'PLANNING.PL_EXAM_ID=$verifiedPlanningExamId, '
           'PATDIREC.PL_EXAM_ID=$verifiedReferralExamId, '
-          'PATDIREC.DESCRIPTION="$actualDescription". '
+          'PATDIREC.DESCRIPTION совпадает на стороне SQL Server=$descriptionMatches, '
+          'PATDIREC.DESCRIPTION HEX=$descriptionHex. '
           'Транзакция отменена.',
         );
       }
