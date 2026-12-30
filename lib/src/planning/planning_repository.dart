@@ -88,8 +88,11 @@ class PlanningRepository {
         P.DUREE_TEXT,
         P.MOTIF,
         P.COMMENTAIRE,
-        P.PL_EXAM_ID,
-        E.NAME AS EXAM_NAME,
+        P.PL_EXAM_ID AS PLANNING_PL_EXAM_ID,
+        PD.PATDIREC_ID,
+        PD.REFERRAL_COUNT,
+        PD.REFERRAL_PL_EXAM_ID,
+        E.NAME AS REFERRAL_EXAM_NAME,
         P.PATIENT_ARRIVEE,
         P.CANCELLED,
         P.CREATE_DATE_TIME,
@@ -100,7 +103,15 @@ class PlanningRepository {
       FROM PLANNING P
       LEFT OUTER JOIN PATIENTS PT ON PT.PATIENTS_ID = P.PATIENTS_ID
       LEFT OUTER JOIN PL_SUBJ S ON S.PL_SUBJ_ID = P.PL_SUBJ_ID
-      LEFT OUTER JOIN PL_EXAM E ON E.PL_EXAM_ID = P.PL_EXAM_ID
+      OUTER APPLY (
+        SELECT
+          COUNT(*) AS REFERRAL_COUNT,
+          MIN(D.PATDIREC_ID) AS PATDIREC_ID,
+          MIN(D.PL_EXAM_ID) AS REFERRAL_PL_EXAM_ID
+        FROM PATDIREC D
+        WHERE D.PLANNING_ID = P.PLANNING_ID
+      ) PD
+      LEFT OUTER JOIN PL_EXAM E ON E.PL_EXAM_ID = PD.REFERRAL_PL_EXAM_ID
       LEFT OUTER JOIN MEDECINS MC ON MC.MEDECINS_ID = P.MEDECINS_CREATOR_ID
       WHERE P.PLANNING_ID = @planningId$patientPredicate
     ''', parameters: {
@@ -232,7 +243,9 @@ class PlanningRepository {
     required int keyValue,
     required int newExamId,
   }) async {
-    final schema = (await _ensureBackupTable(sourceTable)).replaceAll(']', ']]');
+    final rawSchema = await _ensureBackupTable(sourceTable);
+    final schema = rawSchema.replaceAll(']', ']]');
+    final source = '[$schema].[$sourceTable]';
     final table = '[$schema].[MYMED_\${sourceTable}_BACKUP]';
     final rows = await _bridge.query('''
       INSERT INTO $table
@@ -242,7 +255,7 @@ class PlanningRepository {
         SOURCE_ROW.PL_EXAM_ID,
         @newExamId,
         SUSER_SNAME()
-      FROM $sourceTable SOURCE_ROW WITH (UPDLOCK, HOLDLOCK)
+      FROM $source SOURCE_ROW WITH (UPDLOCK, HOLDLOCK)
       WHERE SOURCE_ROW.$keyColumn = @keyValue;
 
       SELECT CAST(@@ROWCOUNT AS int) AS AFFECTED_ROWS;
