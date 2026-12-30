@@ -14,6 +14,10 @@ Recognized parameters:
 - `ServerName`
 - `DataBase`
 - `user`
+- `SHOW_DB_CONNECTION=true` (optional) displays the successful SQL Server connection details.
+- `SHOW_LAUNCH_PARAMETERS=true` (optional) displays the complete list of arguments received from Medialog.
+
+Both diagnostic panels are hidden by default and controlled independently. The values `true`, `1`, and `yes` enable the corresponding panel (case-insensitive).
 
 The three `AF_CURRENT_PLANNING...` values are highlighted in the diagnostic view. `ServerName` and `DataBase` provide connection defaults. `user` is the Medialog application user's login. It is not a SQL Server authentication login and is never used as one.
 
@@ -35,7 +39,7 @@ The planning screen now reads the launch-context appointment from `PLANNING` usi
 
 Available appointment/referral types are loaded from `PL_EXAM` through `PL_SUBJ_EXAM` for the appointment's `PL_SUBJ_ID`. The eligibility query applies the `PL_SUROL` / `PL_EXROL` role filter and orders results by `EXAM_ORDER`. The current type is marked separately from the available list if it is no longer eligible. This stage is read-only: it does not update `PLANNING` or change the selected type.
 
-The connection dialog saves connection preferences in the current Windows user's AppData profile. Server, port, database, authentication mode, username and compatibility switches are remembered. SQL passwords are protected with Windows DPAPI for the current Windows user before being written to the settings file. On application startup, saved credentials are decrypted by the SQL Bridge and an automatic connection is attempted. A small yellow status indicator appears when the connection is established.
+The connection dialog saves connection preferences in the current Windows user's AppData profile. Server, port, database, authentication mode, username and compatibility switches are remembered. SQL passwords are protected with Windows DPAPI for the current Windows user before being written to the settings file. On application startup, saved credentials are decrypted by the SQL Bridge and an automatic connection is attempted. A small green status indicator appears when the connection is established. The detailed connection card is shown only when `SHOW_DB_CONNECTION=true` is passed at launch.
 
 The connection dialog exposes two independent compatibility controls:
 
