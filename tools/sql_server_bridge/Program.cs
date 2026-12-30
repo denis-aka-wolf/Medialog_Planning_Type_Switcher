@@ -257,13 +257,21 @@ internal static class Program
 
         await using var reader = await command.ExecuteReaderAsync();
         var rows = new List<Dictionary<string, object?>>();
-        while (await reader.ReadAsync())
+        // Match the FreeTDS path: collect rows from every result set in a
+        // batch. DML, triggers and the final @@ROWCOUNT SELECT may produce
+        // separate result tokens.
+        do
         {
-            var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-            for (var index = 0; index < reader.FieldCount; index++)
-                row[reader.GetName(index)] = Normalize(reader.GetValue(index));
-            rows.Add(row);
+            while (await reader.ReadAsync())
+            {
+                var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                for (var index = 0; index < reader.FieldCount; index++)
+                    row[reader.GetName(index)] = Normalize(reader.GetValue(index));
+                rows.Add(row);
+            }
         }
+        while (await reader.NextResultAsync());
+
         return rows;
     }
 
