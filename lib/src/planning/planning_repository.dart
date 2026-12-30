@@ -129,7 +129,7 @@ class PlanningRepository {
       throw ArgumentError.value(sourceTable, 'sourceTable');
     }
 
-    final backupTableName = 'MYMED_\${sourceTable}_BACKUP';
+    final backupTableName = 'MYMED_${sourceTable}_BACKUP';
     final rows = await _bridge.query('''
       DECLARE @SourceSchema sysname;
       SELECT TOP 1 @SourceSchema = TABLE_SCHEMA
@@ -246,7 +246,7 @@ class PlanningRepository {
     final rawSchema = await _ensureBackupTable(sourceTable);
     final schema = rawSchema.replaceAll(']', ']]');
     final source = '[$schema].[$sourceTable]';
-    final table = '[$schema].[MYMED_\${sourceTable}_BACKUP]';
+    final table = '[$schema].[MYMED_${sourceTable}_BACKUP]';
     final rows = await _bridge.query('''
       INSERT INTO $table
       SELECT
@@ -327,7 +327,7 @@ class PlanningRepository {
       ''', parameters: {'planningId': planningId});
       if (referralRows.length != 1) {
         throw StateError(
-          'Для записи найдено \${referralRows.length} документов направления. '
+          'Для записи найдено ${referralRows.length} документов направления. '
           'Операция допускает только один связанный документ и ничего не изменила.',
         );
       }
