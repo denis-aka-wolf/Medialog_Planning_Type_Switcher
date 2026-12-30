@@ -5,6 +5,8 @@ class PlanningRecord {
     required this.subjectName,
     required this.patientId,
     required this.patientName,
+    required this.patientBirthDate,
+    required this.patientPhone,
     required this.visitDate,
     required this.visitTime,
     required this.duration,
@@ -23,6 +25,8 @@ class PlanningRecord {
   final String subjectName;
   final int? patientId;
   final String patientName;
+  final Object? patientBirthDate;
+  final String patientPhone;
   final Object? visitDate;
   final int? visitTime;
   final int? duration;
@@ -62,6 +66,8 @@ class PlanningRecord {
       subjectName: string('SUBJECT_NAME'),
       patientId: integer('PATIENTS_ID'),
       patientName: patientName.isEmpty ? 'Пациент не указан' : patientName,
+      patientBirthDate: row['PATIENT_BIRTH_DATE'],
+      patientPhone: string('PATIENT_PHONE'),
       visitDate: row['DATE_CONS'],
       visitTime: integer('HEURE'),
       duration: integer('DUREE'),
