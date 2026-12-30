@@ -13,14 +13,49 @@ class PlanningRepository {
     final patientPredicate = expectedPatientId == null
         ? ''
         : ' AND P.PATIENTS_ID = @patientId';
+
+    // Automedi reads the patient's birth date from NE_LE. Column names for
+    // contact details vary between Medialog database versions, so discover
+    // available columns before composing the patient projection.
+    final patientColumns = await _bridge.query('''
+      SELECT COLUMN_NAME
+      FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_NAME = 'PATIENTS'
+    ''');
+    final availableColumns = patientColumns
+        .map((row) => row['COLUMN_NAME']?.toString().toUpperCase() ?? '')
+        .toSet();
+    String? chooseColumn(List<String> candidates) {
+      for (final candidate in candidates) {
+        if (availableColumns.contains(candidate)) return candidate;
+      }
+      return null;
+    }
+
+    final birthColumn = chooseColumn(['NE_LE', 'DATE_NAISSANCE_LUNAIRE']);
+    final phoneColumn = chooseColumn([
+      'TEL',
+      'TELEPHONE',
+      'PHONE',
+      'MOBILE',
+      'PORTABLE',
+      'TEL1',
+    ]);
+    final birthProjection = birthColumn == null
+        ? 'CAST(NULL AS date) AS PATIENT_BIRTH_DATE'
+        : 'PT.[$birthColumn] AS PATIENT_BIRTH_DATE';
+    final phoneProjection = phoneColumn == null
+        ? 'CAST(NULL AS nvarchar(100)) AS PATIENT_PHONE'
+        : 'PT.[$phoneColumn] AS PATIENT_PHONE';
+
     final rows = await _bridge.query('''
       SELECT
         P.PLANNING_ID,
         P.PL_SUBJ_ID,
         S.NAME AS SUBJECT_NAME,
         P.PATIENTS_ID,
-        PT.DATE_NAISSANCE AS PATIENT_BIRTH_DATE,
-        PT.TEL AS PATIENT_PHONE,
+        $birthProjection,
+        $phoneProjection,
         P.NOM,
         P.PRENOM,
         P.PATRONYME,
