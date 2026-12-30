@@ -354,10 +354,8 @@ class PlanningRepository {
           'Выбранный вид направления больше не доступен для этого участника расписания.',
         );
       }
-      // Automedi displays PATDIREC.DESCRIPTION as the document's visible
-      // description. It does not derive this text dynamically from PL_EXAM.
-      // Keep it synchronized with the selected PL_EXAM.NAME explicitly.
-      final newExamName = selectedExam.single.name;
+      // Read the visible description directly from PL_EXAM on SQL Server.
+      // This avoids sending Cyrillic text through FreeTDS SQL-literal binding.
 
       await _backupRow(
         sourceTable: 'PATDIREC',
@@ -375,7 +373,11 @@ class PlanningRepository {
       final referralUpdate = await _bridge.query('''
         UPDATE PATDIREC
         SET PL_EXAM_ID = @newExamId,
-            DESCRIPTION = @newExamName
+            DESCRIPTION = CONVERT(VARCHAR(MAX), (
+              SELECT E.NAME
+              FROM PL_EXAM E
+              WHERE E.PL_EXAM_ID = @newExamId
+            ))
         WHERE PATDIREC_ID = @referralId
           AND (PLANNING_ID = @planningId OR PLANNING_CR_ID = @planningId)
           AND (
@@ -389,7 +391,6 @@ class PlanningRepository {
         'planningId': planningId,
         'oldExamId': expectedOldExamId,
         'newExamId': newExamId,
-        'newExamName': newExamName,
       });
       final referralAffected = referralUpdate
           .where((row) => row.containsKey('AFFECTED_ROWS'))
@@ -428,20 +429,21 @@ class PlanningRepository {
           D.PL_EXAM_ID AS REFERRAL_EXAM_ID,
           CASE
             WHEN CONVERT(nvarchar(max), D.DESCRIPTION) =
-                 CONVERT(nvarchar(max), @newExamName)
+                 CONVERT(nvarchar(max), E.NAME)
             THEN 1 ELSE 0
-          END
-            AS REFERRAL_DESCRIPTION_MATCH
+          END AS REFERRAL_DESCRIPTION_MATCH
         FROM PLANNING P
         INNER JOIN PATDIREC D
           ON D.PLANNING_ID = P.PLANNING_ID
           OR D.PLANNING_CR_ID = P.PLANNING_ID
+        INNER JOIN PL_EXAM E
+          ON E.PL_EXAM_ID = @newExamId
         WHERE P.PLANNING_ID = @planningId
           AND D.PATDIREC_ID = @referralId
       ''', parameters: {
         'planningId': planningId,
         'referralId': referralId,
-        'newExamName': newExamName,
+        'newExamId': newExamId,
       });
       final verified = verificationRows.length == 1
           ? verificationRows.single
