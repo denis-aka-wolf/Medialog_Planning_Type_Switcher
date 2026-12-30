@@ -61,6 +61,12 @@ class SqlServerBridgeClient {
     return result.cast<String, Object?>();
   }
 
+  Future<String> protectSecret(String value) async =>
+      (await _request('protectSecret', {'value': value})).toString();
+
+  Future<String> unprotectSecret(String value) async =>
+      (await _request('unprotectSecret', {'value': value})).toString();
+
   Future<void> beginTransaction() async {
     await _request('beginTransaction', const {});
   }
