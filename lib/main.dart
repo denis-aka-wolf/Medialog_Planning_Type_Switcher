@@ -479,6 +479,16 @@ class _PlanningDetailsPanel extends StatelessWidget {
             const SizedBox(height: 8),
             const Text('На этом этапе данные отображаются в режиме чтения. Запись в базе данных не изменяется.',
               style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
+            const SizedBox(height: 8),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Параметры запуска Медиалога'),
+              subtitle: Text('${launchParameters.items.length} параметров'),
+              children: launchParameters.items.map((item) => ListTile(
+                dense: true,
+                title: SelectableText(item.raw, style: const TextStyle(fontFamily: 'Consolas', fontSize: 12)),
+              )).toList(growable: false),
+            ),
           ],
         ),
       ),
