@@ -19,6 +19,8 @@ class PlanningRepository {
         P.PL_SUBJ_ID,
         S.NAME AS SUBJECT_NAME,
         P.PATIENTS_ID,
+        PT.DATE_NAISSANCE AS PATIENT_BIRTH_DATE,
+        PT.TEL AS PATIENT_PHONE,
         P.NOM,
         P.PRENOM,
         P.PATRONYME,
@@ -34,6 +36,7 @@ class PlanningRepository {
         P.CANCELLED,
         P.CREATE_DATE_TIME
       FROM PLANNING P
+      LEFT OUTER JOIN PATIENTS PT ON PT.PATIENTS_ID = P.PATIENTS_ID
       LEFT OUTER JOIN PL_SUBJ S ON S.PL_SUBJ_ID = P.PL_SUBJ_ID
       LEFT OUTER JOIN PL_EXAM E ON E.PL_EXAM_ID = P.PL_EXAM_ID
       WHERE P.PLANNING_ID = @planningId$patientPredicate
