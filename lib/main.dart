@@ -655,7 +655,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
                       ),
                       child: ListTile(
                         dense: true,
-                        onTap: () => onSelectExamType(type.id),
+                        onTap: saving ? null : () => onSelectExamType(type.id),
                         leading: Icon(
                           selectedExamId == type.id
                               ? Icons.radio_button_checked
