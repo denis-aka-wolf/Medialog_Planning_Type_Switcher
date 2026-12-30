@@ -12,6 +12,7 @@ class _FakeBridge implements SqlServerBridge {
     this.planningUpdatedRows = 1,
     this.verifiedReferralExamId = 20,
     this.verifiedPlanningExamId = 20,
+    this.verifiedReferralDescription = 'Exam 20',
     this.referralCount = 1,
     this.failBegin = false,
     this.failReferralBackup = false,
@@ -26,6 +27,7 @@ class _FakeBridge implements SqlServerBridge {
   final int planningUpdatedRows;
   final int? verifiedReferralExamId;
   final int? verifiedPlanningExamId;
+  final String verifiedReferralDescription;
   final int referralCount;
   final bool failBegin;
   final bool failReferralBackup;
@@ -103,6 +105,7 @@ class _FakeBridge implements SqlServerBridge {
       return [{'AFFECTED_ROWS': backupRows}];
     }
     if (sql.contains('UPDATE PATDIREC')) {
+      expect(parameters['newExamName'], 'Exam 20');
       return [{'AFFECTED_ROWS': referralUpdatedRows}];
     }
     if (sql.contains('UPDATE PLANNING')) {
@@ -112,6 +115,7 @@ class _FakeBridge implements SqlServerBridge {
       return [{
         'REFERRAL_EXAM_ID': verifiedReferralExamId,
         'PLANNING_EXAM_ID': verifiedPlanningExamId,
+        'REFERRAL_DESCRIPTION': verifiedReferralDescription,
       }];
     }
     throw StateError('Unexpected SQL in test: $sql');
@@ -160,6 +164,7 @@ void main() {
       );
       expect(referralLookup, contains('PLANNING_CR_ID = @planningId'));
       expect(referralUpdateSql(bridge.statements), contains('PLANNING_CR_ID = @planningId'));
+      expect(referralUpdateSql(bridge.statements), contains('DESCRIPTION = @newExamName'));
       expect(bridge.statements.firstWhere((sql) => sql.contains('REFERRAL_EXAM_ID')),
           contains('D.PLANNING_CR_ID = P.PLANNING_ID'));
     });
@@ -239,6 +244,13 @@ void main() {
 
     test('rolls back if the planning update does not affect exactly one row', () async {
       final bridge = _FakeBridge(planningUpdatedRows: 0);
+      await expectLater(save(bridge), throwsStateError);
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.committed, isFalse);
+    });
+
+    test('rolls back if read-back does not confirm the referral description', () async {
+      final bridge = _FakeBridge(verifiedReferralDescription: 'Old name');
       await expectLater(save(bridge), throwsStateError);
       expect(bridge.rolledBack, isTrue);
       expect(bridge.committed, isFalse);
