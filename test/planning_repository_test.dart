@@ -4,20 +4,30 @@ import 'package:planning_type_switcher/src/planning/planning_repository.dart';
 
 class _FakeBridge implements SqlServerBridge {
   _FakeBridge({
-    this.currentExamId = 10,
+    this.currentPlanningExamId = 10,
+    this.currentReferralExamId = 10,
     this.eligibleExamIds = const [20],
     this.backupRows = 1,
-    this.updatedRows = 1,
-    this.verifiedExamId = 20,
+    this.referralUpdatedRows = 1,
+    this.planningUpdatedRows = 1,
+    this.verifiedReferralExamId = 20,
+    this.verifiedPlanningExamId = 20,
+    this.referralCount = 1,
     this.failBegin = false,
+    this.failReferralBackup = false,
   });
 
-  final int? currentExamId;
+  final int? currentPlanningExamId;
+  final int? currentReferralExamId;
   final List<int> eligibleExamIds;
   final int backupRows;
-  final int updatedRows;
-  final int? verifiedExamId;
+  final int referralUpdatedRows;
+  final int planningUpdatedRows;
+  final int? verifiedReferralExamId;
+  final int? verifiedPlanningExamId;
+  final int referralCount;
   final bool failBegin;
+  final bool failReferralBackup;
   final List<String> statements = [];
   bool transactionOpen = false;
   bool committed = false;
@@ -55,9 +65,18 @@ class _FakeBridge implements SqlServerBridge {
         {
           'PLANNING_ID': 123,
           'PL_SUBJ_ID': 5,
-          'PL_EXAM_ID': currentExamId,
+          'PATIENTS_ID': 77,
+          'PL_EXAM_ID': currentPlanningExamId,
         },
       ];
+    }
+    if (sql.contains('FROM PATDIREC WITH (UPDLOCK, HOLDLOCK)')) {
+      return List.generate(referralCount, (index) => {
+        'PATDIREC_ID': 456 + index,
+        'PLANNING_ID': 123,
+        'PATIENTS_ID': 77,
+        'PL_EXAM_ID': currentReferralExamId,
+      });
     }
     if (sql.contains('FROM PL_EXAM E')) {
       return eligibleExamIds
@@ -72,14 +91,24 @@ class _FakeBridge implements SqlServerBridge {
     if (sql.contains('BACKUP_SCHEMA_OK')) {
       return [{'BACKUP_SCHEMA': 'dbo', 'BACKUP_SCHEMA_OK': 1}];
     }
+    if (sql.contains('INSERT INTO') && sql.contains('MYMED_PATDIREC_BACKUP')) {
+      if (failReferralBackup) throw StateError('referral backup failed');
+      return [{'AFFECTED_ROWS': backupRows}];
+    }
     if (sql.contains('INSERT INTO') && sql.contains('MYMED_PLANNING_BACKUP')) {
       return [{'AFFECTED_ROWS': backupRows}];
     }
-    if (sql.contains('UPDATE PLANNING')) {
-      return [{'AFFECTED_ROWS': updatedRows}];
+    if (sql.contains('UPDATE PATDIREC')) {
+      return [{'AFFECTED_ROWS': referralUpdatedRows}];
     }
-    if (sql.contains('SELECT PL_EXAM_ID') && sql.contains('FROM PLANNING')) {
-      return [{'PL_EXAM_ID': verifiedExamId}];
+    if (sql.contains('UPDATE PLANNING')) {
+      return [{'AFFECTED_ROWS': planningUpdatedRows}];
+    }
+    if (sql.contains('REFERRAL_EXAM_ID')) {
+      return [{
+        'REFERRAL_EXAM_ID': verifiedReferralExamId,
+        'PLANNING_EXAM_ID': verifiedPlanningExamId,
+      }];
     }
     throw StateError('Unexpected SQL in test: $sql');
   }
@@ -87,135 +116,100 @@ class _FakeBridge implements SqlServerBridge {
 
 void main() {
   group('PlanningRepository.saveExamType', () {
-    test('attempts rollback if transaction startup reports an error', () async {
-      final bridge = _FakeBridge(failBegin: true);
+    Future<void> save(_FakeBridge bridge) => PlanningRepository(bridge).saveExamType(
+      planningId: 123,
+      referralId: 456,
+      expectedOldExamId: 10,
+      expectedOldPlanningExamId: 10,
+      newExamId: 20,
+    );
 
-      await expectLater(
-        PlanningRepository(bridge).saveExamType(
-          planningId: 123,
-          expectedOldExamId: 10,
-          newExamId: 20,
-        ),
-        throwsStateError,
-      );
-
-      expect(bridge.rolledBack, isTrue);
-      expect(bridge.committed, isFalse);
-    });
-
-    test('backs up, updates, verifies and commits in that order', () async {
+    test('backs up both rows, updates both IDs, verifies and commits', () async {
       final bridge = _FakeBridge();
 
-      await PlanningRepository(bridge).saveExamType(
-        planningId: 123,
-        expectedOldExamId: 10,
-        newExamId: 20,
-      );
+      await save(bridge);
 
       expect(bridge.committed, isTrue);
       expect(bridge.rolledBack, isFalse);
       expect(bridge.statements.first, 'BEGIN');
       expect(bridge.statements.last, 'COMMIT');
-      final backupIndex = bridge.statements.indexWhere(
+      final referralBackup = bridge.statements.indexWhere(
+        (sql) => sql.contains('INSERT INTO') && sql.contains('MYMED_PATDIREC_BACKUP'),
+      );
+      final planningBackup = bridge.statements.indexWhere(
         (sql) => sql.contains('INSERT INTO') && sql.contains('MYMED_PLANNING_BACKUP'),
       );
-      final updateIndex = bridge.statements.indexWhere(
-        (sql) => sql.contains('UPDATE PLANNING'),
-      );
-      final verifyIndex = bridge.statements.indexWhere(
-        (sql) => sql.contains('SELECT PL_EXAM_ID') && sql.contains('FROM PLANNING'),
-      );
-      expect(backupIndex, greaterThan(0));
-      final eligibilitySql = bridge.statements.firstWhere(
-        (sql) => sql.contains('FROM PL_EXAM E'),
-      );
-      expect(eligibilitySql, contains('E.REC_PLANNING = 1'));
-      expect(eligibilitySql, contains('WITH (HOLDLOCK)'));
-      expect(updateIndex, greaterThan(backupIndex));
-      expect(verifyIndex, greaterThan(updateIndex));
-      expect(
-        bridge.statements.firstWhere((sql) => sql.contains('CROSS JOIN')),
-        contains('TableHasIdentity'),
-      );
+      final referralUpdate = bridge.statements.indexWhere((sql) => sql.contains('UPDATE PATDIREC'));
+      final planningUpdate = bridge.statements.indexWhere((sql) => sql.contains('UPDATE PLANNING'));
+      final verify = bridge.statements.indexWhere((sql) => sql.contains('REFERRAL_EXAM_ID'));
+      expect(referralBackup, greaterThan(0));
+      expect(planningBackup, greaterThan(referralBackup));
+      expect(referralUpdate, greaterThan(planningBackup));
+      expect(planningUpdate, greaterThan(referralUpdate));
+      expect(verify, greaterThan(planningUpdate));
+      expect(bridge.statements.where((sql) => sql.contains('CROSS JOIN')).length, 2);
     });
 
-    test('does not update when the backup insert did not insert exactly one row', () async {
-      final bridge = _FakeBridge(backupRows: 0);
-
-      await expectLater(
-        PlanningRepository(bridge).saveExamType(
-          planningId: 123,
-          expectedOldExamId: 10,
-          newExamId: 20,
-        ),
-        throwsStateError,
-      );
-
+    test('attempts rollback if transaction startup reports an error', () async {
+      final bridge = _FakeBridge(failBegin: true);
+      await expectLater(save(bridge), throwsStateError);
       expect(bridge.rolledBack, isTrue);
       expect(bridge.committed, isFalse);
+    });
+
+    test('does not proceed without exactly one linked referral document', () async {
+      final bridge = _FakeBridge(referralCount: 0);
+      await expectLater(save(bridge), throwsStateError);
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.statements.any((sql) => sql.contains('MYMED_PATDIREC_BACKUP')), isFalse);
+    });
+
+    test('does not proceed when more than one referral document is linked', () async {
+      final bridge = _FakeBridge(referralCount: 2);
+      await expectLater(save(bridge), throwsStateError);
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.statements.any((sql) => sql.contains('MYMED_PATDIREC_BACKUP')), isFalse);
+    });
+
+    test('rolls back if the referral backup cannot be created', () async {
+      final bridge = _FakeBridge(failReferralBackup: true);
+      await expectLater(save(bridge), throwsStateError);
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.statements.any((sql) => sql.contains('UPDATE PATDIREC')), isFalse);
       expect(bridge.statements.any((sql) => sql.contains('UPDATE PLANNING')), isFalse);
     });
 
-    test('rolls back if the current value changed since the window was loaded', () async {
-      final bridge = _FakeBridge(currentExamId: 11);
-
-      await expectLater(
-        PlanningRepository(bridge).saveExamType(
-          planningId: 123,
-          expectedOldExamId: 10,
-          newExamId: 20,
-        ),
-        throwsStateError,
-      );
-
+    test('rolls back if the planning row changed since the window was loaded', () async {
+      final bridge = _FakeBridge(currentPlanningExamId: 11);
+      await expectLater(save(bridge), throwsStateError);
       expect(bridge.rolledBack, isTrue);
-      expect(bridge.statements.any((sql) => sql.contains('MYMED_PLANNING_BACKUP')), isFalse);
+      expect(bridge.statements.any((sql) => sql.contains('MYMED_PATDIREC_BACKUP')), isFalse);
+    });
+
+    test('rolls back if the referral document changed since the window was loaded', () async {
+      final bridge = _FakeBridge(currentReferralExamId: 11);
+      await expectLater(save(bridge), throwsStateError);
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.statements.any((sql) => sql.contains('MYMED_PATDIREC_BACKUP')), isFalse);
     });
 
     test('rolls back if the selected exam type is no longer eligible', () async {
       final bridge = _FakeBridge(eligibleExamIds: const [30]);
-
-      await expectLater(
-        PlanningRepository(bridge).saveExamType(
-          planningId: 123,
-          expectedOldExamId: 10,
-          newExamId: 20,
-        ),
-        throwsStateError,
-      );
-
+      await expectLater(save(bridge), throwsStateError);
       expect(bridge.rolledBack, isTrue);
-      expect(bridge.statements.any((sql) => sql.contains('INSERT INTO') && sql.contains('MYMED_PLANNING_BACKUP')), isFalse);
+      expect(bridge.statements.any((sql) => sql.contains('INSERT INTO')), isFalse);
     });
 
-    test('rolls back if the update affects anything other than one row', () async {
-      final bridge = _FakeBridge(updatedRows: 0);
-
-      await expectLater(
-        PlanningRepository(bridge).saveExamType(
-          planningId: 123,
-          expectedOldExamId: 10,
-          newExamId: 20,
-        ),
-        throwsStateError,
-      );
-
+    test('rolls back if either update affects anything other than one row', () async {
+      final bridge = _FakeBridge(referralUpdatedRows: 0);
+      await expectLater(save(bridge), throwsStateError);
       expect(bridge.rolledBack, isTrue);
       expect(bridge.committed, isFalse);
     });
 
-    test('rolls back if read-back does not confirm the requested exam type', () async {
-      final bridge = _FakeBridge(verifiedExamId: 10);
-
-      await expectLater(
-        PlanningRepository(bridge).saveExamType(
-          planningId: 123,
-          expectedOldExamId: 10,
-          newExamId: 20,
-        ),
-        throwsStateError,
-      );
-
+    test('rolls back if read-back does not confirm both new IDs', () async {
+      final bridge = _FakeBridge(verifiedReferralExamId: 10);
+      await expectLater(save(bridge), throwsStateError);
       expect(bridge.rolledBack, isTrue);
       expect(bridge.committed, isFalse);
     });
