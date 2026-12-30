@@ -426,7 +426,11 @@ class PlanningRepository {
         SELECT
           P.PL_EXAM_ID AS PLANNING_EXAM_ID,
           D.PL_EXAM_ID AS REFERRAL_EXAM_ID,
-          CASE WHEN D.DESCRIPTION = @newExamName THEN 1 ELSE 0 END
+          CASE
+            WHEN CONVERT(nvarchar(max), D.DESCRIPTION) =
+                 CONVERT(nvarchar(max), @newExamName)
+            THEN 1 ELSE 0
+          END
             AS REFERRAL_DESCRIPTION_MATCH,
           CONVERT(varchar(max), CONVERT(varbinary(max), D.DESCRIPTION), 2)
             AS REFERRAL_DESCRIPTION_HEX
