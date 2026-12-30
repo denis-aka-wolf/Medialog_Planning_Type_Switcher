@@ -370,6 +370,7 @@ class PlanningRepository {
       LEFT OUTER JOIN PL_SUROL SR ON SR.PL_SUBJ_ID = S.PL_SUBJ_ID
       LEFT OUTER JOIN PL_EXROL ER ON ER.PL_EXAM_ID = E.PL_EXAM_ID
       WHERE SE.PL_SUBJ_ID = @subjectId
+        AND E.REC_PLANNING = 1
         AND (SR.PL_ROLE_ID = ER.PL_ROLE_ID OR ER.PL_ROLE_ID IS NULL)
       ORDER BY SE.EXAM_ORDER
     ''', parameters: {'subjectId': subjectId});
