@@ -67,7 +67,7 @@ class _FakeBridge implements SqlServerBridge {
           .toList(growable: false);
     }
     if (sql.contains("IF OBJECT_ID(N'MYMED_PLANNING_BACKUP'")) {
-      return const [];
+      return [{'BACKUP_SCHEMA_OK': 1}];
     }
     if (sql.contains('INSERT INTO MYMED_PLANNING_BACKUP')) {
       return [{'AFFECTED_ROWS': backupRows}];
