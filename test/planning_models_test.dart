@@ -22,7 +22,7 @@ void main() {
         'COMMENTAIRE': 'Комментарий',
         'PATDIREC_ID': 456,
         'REFERRAL_COUNT': 1,
-        'PLANNING_PL_EXAM_ID': 44,
+        'PLANNING_PL_EXAM_ID': 43,
         'REFERRAL_PL_EXAM_ID': 44,
         'REFERRAL_EXAM_NAME': 'Консультация',
         'PATIENT_ARRIVEE': true,
@@ -43,7 +43,7 @@ void main() {
       expect(record.visitTime, 930);
       expect(record.referralId, 456);
       expect(record.referralCount, 1);
-      expect(record.planningExamId, 44);
+      expect(record.planningExamId, 43);
       expect(record.selectedExamId, 44);
       expect(record.selectedExamName, 'Консультация');
       expect(record.patientArrived, isTrue);
