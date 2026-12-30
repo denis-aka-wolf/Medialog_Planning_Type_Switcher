@@ -20,8 +20,11 @@ void main() {
         'DUREE_TEXT': '30 минут',
         'MOTIF': 'Контрольный осмотр',
         'COMMENTAIRE': 'Комментарий',
-        'PL_EXAM_ID': 44,
-        'EXAM_NAME': 'Консультация',
+        'PATDIREC_ID': 456,
+        'REFERRAL_COUNT': 1,
+        'PLANNING_PL_EXAM_ID': 44,
+        'REFERRAL_PL_EXAM_ID': 44,
+        'REFERRAL_EXAM_NAME': 'Консультация',
         'PATIENT_ARRIVEE': true,
         'CANCELLED': false,
         'CREATE_DATE_TIME': '2027-01-01T11:13:31.0000000',
@@ -38,6 +41,9 @@ void main() {
       expect(formatPlanningDate(record.patientBirthDate), '23.04.1985');
       expect(record.patientPhone, '+7 900 123-45-67');
       expect(record.visitTime, 930);
+      expect(record.referralId, 456);
+      expect(record.referralCount, 1);
+      expect(record.planningExamId, 44);
       expect(record.selectedExamId, 44);
       expect(record.selectedExamName, 'Консультация');
       expect(record.patientArrived, isTrue);
@@ -52,6 +58,7 @@ void main() {
         'NOM': 'Петров',
         'PRENOM': null,
         'PATRONYME': '',
+        'REFERRAL_COUNT': 0,
       });
 
       expect(record.patientName, 'Петров');
