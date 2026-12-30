@@ -131,9 +131,14 @@ String formatPlanningDate(Object? value) {
 
 String formatPlanningDateTime(Object? value) {
   if (value == null || value.toString().trim().isEmpty) return 'Не указана';
-  final parsed = value is DateTime
-      ? value
-      : DateTime.tryParse(value.toString().trim());
+  final raw = value.toString().trim();
+  // SQL Server datetime2 may serialize seven fractional digits; Dart's
+  // ISO parser accepts at most six, so discard only excess precision.
+  final normalized = raw.replaceFirstMapped(
+    RegExp(r'(\\.\\d{6})\\d+'),
+    (match) => match[1]!,
+  );
+  final parsed = value is DateTime ? value : DateTime.tryParse(normalized);
   if (parsed == null) return value.toString();
   final day = parsed.day.toString().padLeft(2, '0');
   final month = parsed.month.toString().padLeft(2, '0');
