@@ -246,7 +246,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                     const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Planning Type Switcher', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
                       SizedBox(height: 3),
-                      Text('Параметры запуска и подключение к SQL Server', style: TextStyle(color: Color(0xFF687586), fontSize: 13)),
+                      Text('Запись на приём, пациент и доступные виды направления', style: TextStyle(color: Color(0xFF687586), fontSize: 13)),
                     ])),
                     if (parameters.medialogUser?.isNotEmpty == true)
                       Padding(
@@ -292,7 +292,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Изменение записей расписания пока отключено. Подключение и диагностическое чтение выполняются через отдельный SQL Bridge.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
+                  const Text('Данные записи и доступные виды направления загружаются из SQL Server в режиме чтения.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
                 ],
               ),
             ),
