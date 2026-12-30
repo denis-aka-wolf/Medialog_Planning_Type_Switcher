@@ -112,10 +112,16 @@ class _FakeBridge implements SqlServerBridge {
       return [{'AFFECTED_ROWS': planningUpdatedRows}];
     }
     if (sql.contains('REFERRAL_EXAM_ID')) {
+      final expectedDescription = parameters['newExamName']?.toString() ?? '';
       return [{
         'REFERRAL_EXAM_ID': verifiedReferralExamId,
         'PLANNING_EXAM_ID': verifiedPlanningExamId,
-        'REFERRAL_DESCRIPTION': verifiedReferralDescription,
+        // SQL Server string equality ignores trailing spaces for these values.
+        'REFERRAL_DESCRIPTION_MATCH':
+            verifiedReferralDescription.trimRight() == expectedDescription.trimRight() ? 1 : 0,
+        'REFERRAL_DESCRIPTION_HEX': verifiedReferralDescription.codeUnits
+            .map((unit) => unit.toRadixString(16).padLeft(2, '0'))
+            .join(),
       }];
     }
     throw StateError('Unexpected SQL in test: $sql');
@@ -256,6 +262,17 @@ void main() {
       await expectLater(save(bridge), throwsStateError);
       expect(bridge.rolledBack, isTrue);
       expect(bridge.committed, isFalse);
+    });
+
+    test('verification query compares description on SQL Server and returns hex diagnostics', () async {
+      final bridge = _FakeBridge();
+      await save(bridge);
+      final verifySql = bridge.statements.firstWhere(
+        (sql) => sql.contains('REFERRAL_EXAM_ID'),
+      );
+      expect(verifySql, contains('CASE WHEN D.DESCRIPTION = @newExamName'));
+      expect(verifySql, contains('REFERRAL_DESCRIPTION_HEX'));
+      expect(bridge.committed, isTrue);
     });
 
     test('rolls back if read-back does not confirm the referral description', () async {
