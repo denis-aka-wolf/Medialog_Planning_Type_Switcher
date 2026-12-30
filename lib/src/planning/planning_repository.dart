@@ -295,8 +295,11 @@ class PlanningRepository {
         'planningId': planningId,
         'newExamId': newExamId,
       });
-      if (backupResult.isEmpty ||
-          asInt(backupResult.first['AFFECTED_ROWS']) != 1) {
+      final backupAffectedRows = backupResult
+          .where((row) => row.containsKey('AFFECTED_ROWS'))
+          .toList(growable: false);
+      if (backupAffectedRows.length != 1 ||
+          asInt(backupAffectedRows.single['AFFECTED_ROWS']) != 1) {
         throw StateError('Не удалось создать резервную копию записи. Изменение отменено.');
       }
 
@@ -315,8 +318,11 @@ class PlanningRepository {
         'oldExamId': expectedOldExamId,
         'newExamId': newExamId,
       });
-      if (updateResult.isEmpty ||
-          asInt(updateResult.first['AFFECTED_ROWS']) != 1) {
+      final updateAffectedRows = updateResult
+          .where((row) => row.containsKey('AFFECTED_ROWS'))
+          .toList(growable: false);
+      if (updateAffectedRows.length != 1 ||
+          asInt(updateAffectedRows.single['AFFECTED_ROWS']) != 1) {
         throw StateError('Запись не была изменена. Резервная копия и изменение отменены.');
       }
 
