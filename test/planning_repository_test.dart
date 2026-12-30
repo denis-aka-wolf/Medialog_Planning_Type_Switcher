@@ -70,7 +70,7 @@ class _FakeBridge implements SqlServerBridge {
           .toList(growable: false);
     }
     if (sql.contains('BACKUP_SCHEMA_OK')) {
-      return [{'BACKUP_SCHEMA_OK': 1}];
+      return [{'BACKUP_SCHEMA': 'dbo', 'BACKUP_SCHEMA_OK': 1}];
     }
     if (sql.contains('INSERT INTO MYMED_PLANNING_BACKUP')) {
       return [{'AFFECTED_ROWS': backupRows}];
