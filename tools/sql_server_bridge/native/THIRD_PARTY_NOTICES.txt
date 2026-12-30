@@ -1,0 +1,40 @@
+Third-party components bundled with the Windows SQL Bridge
+
+1. FreeTDS DB-Library (sybdb.dll)
+Version: 1.5.16
+License: GNU Library General Public License, version 2 or later (LGPL-2.0-or-later).
+The license text is distributed as FreeTDS-COPYING.LIB.txt beside this notice.
+
+Corresponding upstream source archive:
+https://www.freetds.org/files/stable/freetds-1.5.16.tar.bz2
+SHA-256:
+bc4c8264e8656180eb53e7b08ffcdfca902ceab2dfc6b5c4ef4b2394a263ec42
+
+Pinned Windows x64 DB-Library binary source:
+https://github.com/Aksoyhlc/mssql_native/blob/bf3c9389486a9322c0a95e2bad6c10a21612c1ab/windows/vendor/freetds/bin/sybdb.dll
+Git blob id:
+63b53c9d1833b1c0bc1c57f3981e217852aa38e0
+
+The Windows DB-Library binary includes a source-level change in FreeTDS src/dblib/bcp.c.
+The exact corresponding replacement source file is distributed at:
+FreeTDS-source-patches/bcp.c
+Its Git object id in the pinned binary build source is:
+8108be083a3fc363872d2e87beb1ede02622c430
+
+2. OpenSSL
+Version: 3.5.8
+License: Apache License 2.0.
+The license text is distributed as OpenSSL-LICENSE.txt.
+Corresponding upstream source archive:
+https://github.com/openssl/openssl/releases/download/openssl-3.5.8/openssl-3.5.8.tar.gz
+SHA-256:
+a8f84a39918ec6415ce765d9b429d313ba97b8143169c172e734b9514464f5b2
+
+3. win-iconv
+Pinned source commit:
+70a279dcfe6318bbe63e019e33b3230b55c19762
+Source:
+https://github.com/win-iconv/win-iconv/tree/70a279dcfe6318bbe63e019e33b3230b55c19762
+The upstream win_iconv.c file identifies its implementation as public domain.
+
+The SQL Bridge dynamically loads the FreeTDS DB-Library through its C API. The application does not modify FreeTDS source at runtime. The corresponding source archive, the exact FreeTDS source replacement file, and the required license texts are included or linked above.
