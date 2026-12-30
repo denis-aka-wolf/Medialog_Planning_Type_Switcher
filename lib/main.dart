@@ -321,8 +321,10 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
     final record = _planningRecord;
     final selectedExamId = _selectedExamId;
     final bridge = _bridge;
-    if (record == null || selectedExamId == null || bridge == null ||
-        _savingExamType || selectedExamId == record.selectedExamId) {
+    if (record == null || record.referralId == null || record.referralCount != 1 ||
+        selectedExamId == null || bridge == null || _savingExamType ||
+        (selectedExamId == record.selectedExamId &&
+            selectedExamId == record.planningExamId)) {
       return;
     }
 
@@ -330,7 +332,9 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
     try {
       await PlanningRepository(bridge).saveExamType(
         planningId: record.id,
+        referralId: record.referralId!,
         expectedOldExamId: record.selectedExamId,
+        expectedOldPlanningExamId: record.planningExamId,
         newExamId: selectedExamId,
       );
       if (!mounted) return;
@@ -374,7 +378,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                     const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Planning Type Switcher', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
                       SizedBox(height: 3),
-                      Text('Изменение вида приема без необходимости корректировки связанных документов', style: TextStyle(color: Color(0xFF687586), fontSize: 13)),
+                      Text('Изменение вида направления в документе и записи расписания', style: TextStyle(color: Color(0xFF687586), fontSize: 13)),
                     ])),
                     if (parameters.medialogUser?.isNotEmpty == true)
                       Padding(
@@ -443,7 +447,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Данные записи и доступные виды направления загружаются из SQL Server. Изменяется только вид направления записи.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
+                  const Text('Изменяется вид направления в документе PATDIREC и синхронизируется PLANNING.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
                 ],
               ),
             ),
@@ -520,7 +524,10 @@ class _PlanningDetailsPanel extends StatelessWidget {
 
     final currentTypeIsAvailable = examTypes.any((item) => item.id == record!.selectedExamId);
     final selectedTypeIsAvailable = examTypes.any((item) => item.id == selectedExamId);
-    final hasChanges = selectedExamId != null && selectedExamId != record!.selectedExamId;
+    final hasChanges = selectedExamId != null &&
+        (selectedExamId != record!.selectedExamId ||
+            selectedExamId != record!.planningExamId);
+    final hasSingleReferral = record!.referralCount == 1 && record!.referralId != null;
     return Card(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(22),
@@ -635,6 +642,22 @@ class _PlanningDetailsPanel extends StatelessWidget {
                         style: const TextStyle(color: Color(0xFF526B83), fontSize: 12)),
                   ]),
                 ),
+                if (!hasSingleReferral)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      record!.referralCount == 0
+                          ? 'У этой записи не найден связанный документ PATDIREC. Сохранение недоступно.'
+                          : 'Найдено несколько документов PATDIREC для одной записи. Сохранение недоступно во избежание изменения не того документа.',
+                      style: const TextStyle(color: Color(0xFFB42318), fontSize: 12),
+                    ),
+                  ),
+                if (record!.planningExamId != record!.selectedExamId)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Вид в документе и записи расписания сейчас различается. При сохранении оба значения будут приведены к выбранному.',
+                      style: TextStyle(color: Color(0xFF9A6700), fontSize: 12)),
+                  ),
                 const SizedBox(height: 16),
                 Row(children: [
                   const Expanded(child: Text('Доступные для этого расписания', style: TextStyle(fontWeight: FontWeight.w700))),
@@ -692,7 +715,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerRight,
                   child: FilledButton.icon(
-                    onPressed: hasChanges && selectedTypeIsAvailable && !saving
+                    onPressed: hasSingleReferral && hasChanges && selectedTypeIsAvailable && !saving
                         ? onSaveExamType
                         : null,
                     icon: saving
@@ -708,7 +731,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
               ]),
             ),
             const SizedBox(height: 8),
-            const Text('Перед изменением исходная строка записи будет сохранена в резервную таблицу. При ошибке изменения откатываются.',
+            const Text('Перед изменением сохраняются полные копии строк PATDIREC и PLANNING. Обе записи обновляются одной транзакцией.',
               style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
             const SizedBox(height: 8),
             if (launchParameters.showLaunchParameters)
