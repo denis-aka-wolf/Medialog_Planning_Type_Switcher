@@ -112,6 +112,120 @@ class PlanningRepository {
     return PlanningRecord.fromRow(rows.first);
   }
 
+  /// Saves only PLANNING.PL_EXAM_ID. Before the update, the complete
+  /// original PLANNING row is copied into a dedicated typed backup table.
+  /// Backup and update share one transaction.
+  Future<void> saveExamType({
+    required int planningId,
+    required int? expectedOldExamId,
+    required int newExamId,
+  }) async {
+    if (expectedOldExamId == newExamId) return;
+
+    await _bridge.beginTransaction();
+    try {
+      final currentRows = await _bridge.query('''
+        SELECT PLANNING_ID, PL_SUBJ_ID, PL_EXAM_ID
+        FROM dbo.PLANNING WITH (UPDLOCK, HOLDLOCK)
+        WHERE PLANNING_ID = @planningId
+      ''', parameters: {'planningId': planningId});
+      if (currentRows.length != 1) {
+        throw StateError('Запись расписания не найдена или неоднозначна. Изменения не внесены.');
+      }
+
+      int? asInt(Object? value) {
+        if (value is num) return value.toInt();
+        return int.tryParse(value?.toString() ?? '');
+      }
+
+      final current = currentRows.single;
+      final actualOldExamId = asInt(current['PL_EXAM_ID']);
+      final subjectId = asInt(current['PL_SUBJ_ID']);
+      if (actualOldExamId != expectedOldExamId) {
+        throw StateError(
+          'Вид направления записи уже изменён в Медиалоге. Обнови окно и проверь запись заново.',
+        );
+      }
+      if (subjectId == null) {
+        throw StateError('У записи не определён участник расписания. Изменение невозможно.');
+      }
+
+      final eligibleTypes = await loadAvailableExamTypes(subjectId);
+      if (!eligibleTypes.any((item) => item.id == newExamId)) {
+        throw StateError(
+          'Выбранный вид направления больше не доступен для этого участника расписания.',
+        );
+      }
+
+      // SELECT INTO clones the actual PLANNING column definitions. The
+      // additional expressions prevent identity metadata from being copied,
+      // allowing the original identity value to be stored as ordinary data.
+      await _bridge.query('''
+        IF OBJECT_ID(N'dbo.MYMED_PLANNING_BACKUP', N'U') IS NULL
+        BEGIN
+          SELECT TOP (0)
+            P.*,
+            CAST(NULL AS datetime2(7)) AS BACKUP_DATE_UTC,
+            CAST(NULL AS int) AS BACKUP_OLD_PL_EXAM_ID,
+            CAST(NULL AS int) AS BACKUP_NEW_PL_EXAM_ID,
+            CAST(NULL AS nvarchar(128)) AS BACKUP_SQL_LOGIN
+          INTO dbo.MYMED_PLANNING_BACKUP
+          FROM dbo.PLANNING P;
+        END
+      ''');
+
+      final backupResult = await _bridge.query('''
+        INSERT INTO dbo.MYMED_PLANNING_BACKUP
+        SELECT
+          P.*,
+          SYSUTCDATETIME(),
+          P.PL_EXAM_ID,
+          @newExamId,
+          SUSER_SNAME()
+        FROM dbo.PLANNING P WITH (UPDLOCK, HOLDLOCK)
+        WHERE P.PLANNING_ID = @planningId;
+
+        SELECT CAST(@@ROWCOUNT AS int) AS AFFECTED_ROWS;
+      ''', parameters: {
+        'planningId': planningId,
+        'newExamId': newExamId,
+      });
+      if (backupResult.isEmpty ||
+          asInt(backupResult.first['AFFECTED_ROWS']) != 1) {
+        throw StateError('Не удалось создать резервную копию записи. Изменение отменено.');
+      }
+
+      final updateResult = await _bridge.query('''
+        UPDATE dbo.PLANNING
+        SET PL_EXAM_ID = @newExamId
+        WHERE PLANNING_ID = @planningId
+          AND (
+            PL_EXAM_ID = @oldExamId
+            OR (PL_EXAM_ID IS NULL AND @oldExamId IS NULL)
+          );
+
+        SELECT CAST(@@ROWCOUNT AS int) AS AFFECTED_ROWS;
+      ''', parameters: {
+        'planningId': planningId,
+        'oldExamId': expectedOldExamId,
+        'newExamId': newExamId,
+      });
+      if (updateResult.isEmpty ||
+          asInt(updateResult.first['AFFECTED_ROWS']) != 1) {
+        throw StateError('Запись не была изменена. Резервная копия и изменение отменены.');
+      }
+
+      await _bridge.commitTransaction();
+    } catch (_) {
+      try {
+        await _bridge.rollbackTransaction();
+      } catch (_) {
+        // Keep the original SQL or validation error.
+      }
+      rethrow;
+    }
+  }
+
   /// Mirrors Automedi's fMedExam eligibility query: only exam types assigned
   /// to this planning subject are offered, with role restrictions applied.
   Future<List<PlanningExamType>> loadAvailableExamTypes(int subjectId) async {
