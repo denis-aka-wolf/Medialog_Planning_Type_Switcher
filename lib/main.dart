@@ -425,9 +425,11 @@ class _PlanningDetailsPanel extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('Сейчас выбран', style: TextStyle(color: Color(0xFF526B83), fontSize: 12)),
                     const SizedBox(height: 4),
-                    Text(record!.selectedExamName.isEmpty
+                    Text(record!.selectedExamId == null
                         ? 'Вид направления не назначен'
-                        : record!.selectedExamName,
+                        : (record!.selectedExamName.isEmpty
+                            ? 'Название вида направления не найдено'
+                            : record!.selectedExamName),
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                     if (record!.selectedExamId != null)
                       Text('PL_EXAM_ID: ${record!.selectedExamId}',
