@@ -14,39 +14,61 @@ class PlanningRepository {
         ? ''
         : ' AND P.PATIENTS_ID = @patientId';
 
-    // Automedi reads the patient's birth date from NE_LE. Column names for
-    // contact details vary between Medialog database versions, so discover
-    // available columns before composing the patient projection.
-    final patientColumns = await _bridge.query('''
-      SELECT COLUMN_NAME
+    // Medialog stores the birth date in PATIENTS.NE_LE. Phone fields can
+    // differ by database version, and new patients may only have a phone
+    // on their PLANNING row. Discover the real columns before querying.
+    final metadata = await _bridge.query('''
+      SELECT TABLE_NAME, COLUMN_NAME
       FROM INFORMATION_SCHEMA.COLUMNS
-      WHERE TABLE_NAME = 'PATIENTS'
+      WHERE TABLE_NAME IN ('PATIENTS', 'PLANNING')
     ''');
-    final availableColumns = patientColumns
-        .map((row) => row['COLUMN_NAME']?.toString().toUpperCase() ?? '')
-        .toSet();
-    String? chooseColumn(List<String> candidates) {
+    final columnsByTable = <String, Set<String>>{
+      'PATIENTS': <String>{},
+      'PLANNING': <String>{},
+    };
+    for (final row in metadata) {
+      final table = row['TABLE_NAME']?.toString().toUpperCase() ?? '';
+      final column = row['COLUMN_NAME']?.toString().toUpperCase() ?? '';
+      columnsByTable[table]?.add(column);
+    }
+
+    String? chooseColumn(Set<String>? available, List<String> candidates) {
+      if (available == null) return null;
       for (final candidate in candidates) {
-        if (availableColumns.contains(candidate)) return candidate;
+        if (available.contains(candidate)) return candidate;
       }
       return null;
     }
 
-    final birthColumn = chooseColumn(['NE_LE', 'DATE_NAISSANCE_LUNAIRE']);
-    final phoneColumn = chooseColumn([
-      'TEL',
-      'TELEPHONE',
-      'PHONE',
-      'MOBILE',
-      'PORTABLE',
-      'TEL1',
-    ]);
+    final patientColumns = columnsByTable['PATIENTS'];
+    final planningColumns = columnsByTable['PLANNING'];
+    final birthColumn = chooseColumn(
+      patientColumns,
+      ['NE_LE', 'DATE_NAISSANCE_LUNAIRE'],
+    );
+
+    String phoneExpression(String alias, Set<String>? available) {
+      final candidates = alias == 'P'
+          ? ['PHONE', 'TEL', 'MOBIL_TELEFON', 'TELEPHONE', 'MOBILE', 'PORTABLE']
+          : ['TEL', 'MOBIL_TELEFON', 'PHONE', 'TELEPHONE', 'MOBILE', 'PORTABLE'];
+      final projections = candidates
+          .where((column) => available?.contains(column) == true)
+          .map((column) =>
+              "NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100), $alias.[$column]))), '')")
+          .toList(growable: false);
+      if (projections.isEmpty) return 'CAST(NULL AS nvarchar(100))';
+      return 'COALESCE(${projections.join(', ')})';
+    }
+
     final birthProjection = birthColumn == null
         ? 'CAST(NULL AS date) AS PATIENT_BIRTH_DATE'
         : 'PT.[$birthColumn] AS PATIENT_BIRTH_DATE';
-    final phoneProjection = phoneColumn == null
-        ? 'CAST(NULL AS nvarchar(100)) AS PATIENT_PHONE'
-        : 'PT.[$phoneColumn] AS PATIENT_PHONE';
+    final phoneProjection = '''
+      COALESCE(
+        ${phoneExpression('P', planningColumns)},
+        ${phoneExpression('PT', patientColumns)}
+      ) AS PATIENT_PHONE
+    ''';
 
     final rows = await _bridge.query('''
       SELECT
@@ -69,11 +91,16 @@ class PlanningRepository {
         E.NAME AS EXAM_NAME,
         P.PATIENT_ARRIVEE,
         P.CANCELLED,
-        P.CREATE_DATE_TIME
+        P.CREATE_DATE_TIME,
+        P.MEDECINS_CREATOR_ID,
+        MC.NOM AS CREATOR_NOM,
+        MC.PRENOM AS CREATOR_PRENOM,
+        MC.PATRONYME AS CREATOR_PATRONYME
       FROM PLANNING P
       LEFT OUTER JOIN PATIENTS PT ON PT.PATIENTS_ID = P.PATIENTS_ID
       LEFT OUTER JOIN PL_SUBJ S ON S.PL_SUBJ_ID = P.PL_SUBJ_ID
       LEFT OUTER JOIN PL_EXAM E ON E.PL_EXAM_ID = P.PL_EXAM_ID
+      LEFT OUTER JOIN MEDECINS MC ON MC.MEDECINS_ID = P.MEDECINS_CREATOR_ID
       WHERE P.PLANNING_ID = @planningId$patientPredicate
     ''', parameters: {
       'planningId': planningId,
