@@ -18,6 +18,7 @@ class PlanningRecord {
     required this.patientArrived,
     required this.cancelled,
     required this.createdAt,
+    required this.createdBy,
   });
 
   final int id;
@@ -38,6 +39,7 @@ class PlanningRecord {
   final bool? patientArrived;
   final bool? cancelled;
   final Object? createdAt;
+  final String createdBy;
 
   factory PlanningRecord.fromRow(Map<String, Object?> row) {
     int? integer(String key) {
@@ -60,6 +62,11 @@ class PlanningRecord {
 
     final patientName = [string('NOM'), string('PRENOM'), string('PATRONYME')]
         .where((part) => part.isNotEmpty).join(' ');
+    final createdBy = [
+      string('CREATOR_NOM'),
+      string('CREATOR_PRENOM'),
+      string('CREATOR_PATRONYME'),
+    ].where((part) => part.isNotEmpty).join(' ');
     return PlanningRecord(
       id: integer('PLANNING_ID') ?? 0,
       subjectId: integer('PL_SUBJ_ID'),
@@ -79,6 +86,7 @@ class PlanningRecord {
       patientArrived: boolean('PATIENT_ARRIVEE'),
       cancelled: boolean('CANCELLED'),
       createdAt: row['CREATE_DATE_TIME'],
+      createdBy: createdBy.isEmpty ? 'Не указан' : createdBy,
     );
   }
 }
@@ -119,6 +127,19 @@ String formatPlanningDate(Object? value) {
   final day = parsed.day.toString().padLeft(2, '0');
   final month = parsed.month.toString().padLeft(2, '0');
   return '$day.$month.${parsed.year}';
+}
+
+String formatPlanningDateTime(Object? value) {
+  if (value == null || value.toString().trim().isEmpty) return 'Не указана';
+  final parsed = value is DateTime
+      ? value
+      : DateTime.tryParse(value.toString().trim());
+  if (parsed == null) return value.toString();
+  final day = parsed.day.toString().padLeft(2, '0');
+  final month = parsed.month.toString().padLeft(2, '0');
+  final hour = parsed.hour.toString().padLeft(2, '0');
+  final minute = parsed.minute.toString().padLeft(2, '0');
+  return '$hour:$minute $day.$month.${parsed.year}';
 }
 
 String formatPlanningTime(int? value) {
