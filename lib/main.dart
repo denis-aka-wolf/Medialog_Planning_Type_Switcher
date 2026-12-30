@@ -64,6 +64,8 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
   bool _loadingPlanning = false;
   String? _planningError;
   String? _medialogUserName;
+  int? _selectedExamId;
+  bool _savingExamType = false;
 
   @override
   void initState() {
@@ -142,6 +144,8 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       _serverInfo = null;
       _planningRecord = null;
       _availableExamTypes = const [];
+      _selectedExamId = null;
+      _savingExamType = false;
       _planningError = null;
       _medialogUserName = null;
       _loadingPlanning = false;
@@ -303,12 +307,43 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
         setState(() {
           _planningRecord = record;
           _availableExamTypes = types;
+          _selectedExamId = record.selectedExamId;
         });
       }
     } catch (error) {
       if (mounted) setState(() => _planningError = error.toString());
     } finally {
       if (mounted) setState(() => _loadingPlanning = false);
+    }
+  }
+
+  Future<void> _saveExamType() async {
+    final record = _planningRecord;
+    final selectedExamId = _selectedExamId;
+    final bridge = _bridge;
+    if (record == null || selectedExamId == null || bridge == null ||
+        _savingExamType || selectedExamId == record.selectedExamId) return;
+
+    setState(() => _savingExamType = true);
+    try {
+      await PlanningRepository(bridge).saveExamType(
+        planningId: record.id,
+        expectedOldExamId: record.selectedExamId,
+        newExamId: selectedExamId,
+      );
+      if (!mounted) return;
+      await _closeWindow();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Не удалось сохранить вид направления: $error'),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingExamType = false);
     }
   }
 
@@ -399,6 +434,10 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                       loading: _loadingPlanning,
                       error: _planningError,
                       launchParameters: parameters,
+                      selectedExamId: _selectedExamId,
+                      saving: _savingExamType,
+                      onSelectExamType: (id) => setState(() => _selectedExamId = id),
+                      onSaveExamType: _saveExamType,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -420,6 +459,10 @@ class _PlanningDetailsPanel extends StatelessWidget {
     required this.loading,
     required this.error,
     required this.launchParameters,
+    required this.selectedExamId,
+    required this.saving,
+    required this.onSelectExamType,
+    required this.onSaveExamType,
   });
 
   final PlanningRecord? record;
@@ -427,6 +470,10 @@ class _PlanningDetailsPanel extends StatelessWidget {
   final bool loading;
   final String? error;
   final LaunchParameters launchParameters;
+  final int? selectedExamId;
+  final bool saving;
+  final ValueChanged<int> onSelectExamType;
+  final VoidCallback onSaveExamType;
 
   @override
   Widget build(BuildContext context) {
@@ -470,6 +517,8 @@ class _PlanningDetailsPanel extends StatelessWidget {
     }
 
     final currentTypeIsAvailable = examTypes.any((item) => item.id == record!.selectedExamId);
+    final selectedTypeIsAvailable = examTypes.any((item) => item.id == selectedExamId);
+    final hasChanges = selectedExamId != null && selectedExamId != record!.selectedExamId;
     return Card(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(22),
@@ -606,12 +655,19 @@ class _PlanningDetailsPanel extends StatelessWidget {
                       ),
                       child: ListTile(
                         dense: true,
-                        leading: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                          color: selected ? const Color(0xFF26845B) : const Color(0xFF8793A1)),
+                        onTap: () => onSelectExamType(type.id),
+                        leading: Icon(
+                          selectedExamId == type.id
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                          color: selectedExamId == type.id
+                              ? const Color(0xFF26845B)
+                              : const Color(0xFF8793A1),
+                        ),
                         title: Text(type.name, style: TextStyle(
-                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                          fontWeight: selectedExamId == type.id ? FontWeight.w700 : FontWeight.w500)),
                         subtitle: Text('ID: ${type.id}${type.duration.isEmpty ? '' : ' · Длительность: ${type.duration}'}'),
-                        trailing: selected
+                        trailing: selectedExamId == type.id
                             ? const Text('Выбрано', style: TextStyle(
                                 color: Color(0xFF176B43), fontWeight: FontWeight.w700))
                             : null,
@@ -621,13 +677,36 @@ class _PlanningDetailsPanel extends StatelessWidget {
                 if (record!.selectedExamId != null && !currentTypeIsAvailable)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
-                    child: Text('Текущий вид направления не входит в список доступных для этого участника. Он показан отдельно, без изменения записи.',
+                    child: Text('Текущий вид направления не входит в список доступных для этого участника. Выбери один из доступных вариантов.',
                       style: TextStyle(color: Color(0xFF9A6700), fontSize: 12)),
                   ),
+                if (selectedExamId != null && !selectedTypeIsAvailable)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Выбранный вариант недоступен. Выбери вид направления из списка.',
+                      style: TextStyle(color: Color(0xFFB42318), fontSize: 12)),
+                  ),
+                const SizedBox(height: 18),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton.icon(
+                    onPressed: hasChanges && selectedTypeIsAvailable && !saving
+                        ? onSaveExamType
+                        : null,
+                    icon: saving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined),
+                    label: Text(saving ? 'Сохранение…' : 'Сохранить и закрыть'),
+                  ),
+                ),
               ]),
             ),
             const SizedBox(height: 8),
-            const Text('На этом этапе данные отображаются в режиме чтения. Запись в базе данных не изменяется.',
+            const Text('Перед изменением исходная строка записи будет сохранена в резервную таблицу. При ошибке изменения откатываются.',
               style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
             const SizedBox(height: 8),
             if (launchParameters.showLaunchParameters)
