@@ -8,7 +8,6 @@ abstract interface class SqlServerBridge {
   Future<void> beginTransaction();
   Future<void> commitTransaction();
   Future<void> rollbackTransaction();
-  @override
   Future<List<Map<String, Object?>>> query(
     String sql, {
     Map<String, Object?> parameters = const {},
@@ -93,6 +92,7 @@ class SqlServerBridgeClient implements SqlServerBridge {
     await _request('rollbackTransaction', const {});
   }
 
+  @override
   Future<List<Map<String, Object?>>> query(
     String sql, {
     Map<String, Object?> parameters = const {},
