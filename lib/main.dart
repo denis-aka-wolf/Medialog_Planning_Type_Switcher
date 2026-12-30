@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import 'src/database/sql_server_bridge_client.dart';
 import 'src/database/sql_server_settings.dart';
@@ -45,6 +46,15 @@ class LaunchArgumentsPage extends StatefulWidget {
 }
 
 class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
+  static const MethodChannel _windowChannel = MethodChannel('medialog/window');
+
+  Future<void> _closeWindow() async {
+    await _windowChannel.invokeMethod<void>('close');
+  }
+
+  Future<void> _startWindowDragging() async {
+    await _windowChannel.invokeMethod<void>('startDragging');
+  }
   SqlServerBridgeClient? _bridge;
   String? _serverInfo;
   String? _connectionError;
@@ -272,13 +282,15 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
+            constraints: const BoxConstraints(maxWidth: 1160),
             child: Padding(
-              padding: const EdgeInsets.all(28),
+              padding: const EdgeInsets.all(24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(children: [
+                  GestureDetector(
+                    onPanStart: (_) => unawaited(_startWindowDragging()),
+                    child: Row(children: [
                     Container(
                       width: 44, height: 44,
                       decoration: BoxDecoration(color: const Color(0xFFE5F0FA), borderRadius: BorderRadius.circular(12)),
@@ -323,7 +335,18 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                       onPressed: _connecting ? null : _openSettings,
                       icon: const Icon(Icons.settings_outlined),
                     ),
+                    const SizedBox(width: 6),
+                    IconButton.filledTonal(
+                      tooltip: 'Закрыть',
+                      onPressed: _closeWindow,
+                      style: IconButton.styleFrom(
+                        foregroundColor: const Color(0xFFB42318),
+                        backgroundColor: const Color(0xFFFCEBEC),
+                      ),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
                   ]),
+                  ),
                   const SizedBox(height: 28),
                   if (_connecting) const LinearProgressIndicator(),
                   if (_serverInfo != null && parameters.showDatabaseConnection)
