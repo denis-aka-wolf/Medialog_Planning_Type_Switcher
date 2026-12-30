@@ -270,7 +270,8 @@ void main() {
       final verifySql = bridge.statements.firstWhere(
         (sql) => sql.contains('REFERRAL_EXAM_ID'),
       );
-      expect(verifySql, contains('CASE WHEN D.DESCRIPTION = @newExamName'));
+      expect(verifySql, contains('CONVERT(nvarchar(max), D.DESCRIPTION)'));
+      expect(verifySql, contains('CONVERT(nvarchar(max), @newExamName)'));
       expect(verifySql, contains('REFERRAL_DESCRIPTION_HEX'));
       expect(bridge.committed, isTrue);
     });
