@@ -54,6 +54,10 @@ internal static class Program
                 return new { bridge = "Medialog.SqlBridge", protocolVersion = 1, managedNetworkingSwitchAvailable = true };
             case "verifyFreeTds":
                 return new { freeTdsVersion = FreeTdsConnection.VerifyRuntime() };
+            case "protectSecret":
+                return DpapiSecret.Protect(RequiredString(args, "value"));
+            case "unprotectSecret":
+                return DpapiSecret.Unprotect(RequiredString(args, "value"));
             case "connect":
                 await ConnectAsync(args);
                 return new { connected = true, transport = _legacyConnection is not null ? "FreeTDS" : "Microsoft.Data.SqlClient", usedLegacyTlsLogin = _usedLegacyTlsLogin, usedLegacyTds42 = _usedLegacyTds42, tdsVersion = _legacyConnection?.NegotiatedTdsVersion };
