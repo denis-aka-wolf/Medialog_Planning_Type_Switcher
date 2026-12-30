@@ -167,20 +167,42 @@ class PlanningRepository {
       // the original PLANNING_ID as data, not demand IDENTITY_INSERT on every
       // subsequent append.
       final backupSchemaResult = await _bridge.query('''
-        IF OBJECT_ID(N'MYMED_PLANNING_BACKUP', N'U') IS NULL
-        BEGIN
-          SELECT TOP (0)
-            P.*,
-            CAST(NULL AS datetime) AS BACKUP_DATE_UTC,
-            CAST(NULL AS int) AS BACKUP_OLD_PL_EXAM_ID,
-            CAST(NULL AS int) AS BACKUP_NEW_PL_EXAM_ID,
-            CAST(NULL AS nvarchar(128)) AS BACKUP_SQL_LOGIN
-          INTO MYMED_PLANNING_BACKUP
-          FROM PLANNING P
-          CROSS JOIN (SELECT 1 AS SINGLE_ROW) AS BACKUP_SOURCE;
+        DECLARE @PlanningSchema sysname;
+        SELECT TOP 1 @PlanningSchema = TABLE_SCHEMA
+        FROM INFORMATION_SCHEMA.TABLES
+        WHERE TABLE_NAME = 'PLANNING'
+          AND TABLE_TYPE = 'BASE TABLE'
+        ORDER BY CASE
+          WHEN TABLE_SCHEMA = SCHEMA_NAME() THEN 0
+          WHEN TABLE_SCHEMA = 'dbo' THEN 1
+          ELSE 2
         END;
 
-        IF OBJECTPROPERTY(OBJECT_ID(N'MYMED_PLANNING_BACKUP'), 'TableHasIdentity') = 1
+        IF @PlanningSchema IS NULL
+        BEGIN
+          RAISERROR('Could not resolve the PLANNING table schema.', 16, 1);
+          RETURN;
+        END;
+
+        DECLARE @BackupObject nvarchar(300);
+        SET @BackupObject = QUOTENAME(@PlanningSchema) + N'.[MYMED_PLANNING_BACKUP]';
+
+        IF OBJECT_ID(@BackupObject, N'U') IS NULL
+        BEGIN
+          DECLARE @CreateBackupSql nvarchar(4000);
+          SET @CreateBackupSql =
+            N'SELECT TOP 0 P.*, ' +
+            N'CAST(NULL AS datetime) AS BACKUP_DATE_UTC, ' +
+            N'CAST(NULL AS int) AS BACKUP_OLD_PL_EXAM_ID, ' +
+            N'CAST(NULL AS int) AS BACKUP_NEW_PL_EXAM_ID, ' +
+            N'CAST(NULL AS nvarchar(128)) AS BACKUP_SQL_LOGIN ' +
+            N'INTO ' + @BackupObject +
+            N' FROM ' + QUOTENAME(@PlanningSchema) + N'.[PLANNING] P ' +
+            N'CROSS JOIN (SELECT 1 AS SINGLE_ROW) AS BACKUP_SOURCE';
+          EXEC (@CreateBackupSql);
+        END;
+
+        IF OBJECTPROPERTY(OBJECT_ID(@BackupObject), 'TableHasIdentity') = 1
         BEGIN
           RAISERROR(
             'MYMED_PLANNING_BACKUP has an identity column. The backup table is unsafe; do not write to PLANNING.',
@@ -191,48 +213,44 @@ class PlanningRepository {
         END;
 
         IF NOT EXISTS (
-          SELECT 1
-          FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = SCHEMA_NAME()
+          SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = @PlanningSchema
             AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
             AND COLUMN_NAME = 'BACKUP_DATE_UTC'
         )
         OR NOT EXISTS (
-          SELECT 1
-          FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = SCHEMA_NAME()
+          SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = @PlanningSchema
             AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
             AND COLUMN_NAME = 'BACKUP_OLD_PL_EXAM_ID'
         )
         OR NOT EXISTS (
-          SELECT 1
-          FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = SCHEMA_NAME()
+          SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = @PlanningSchema
             AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
             AND COLUMN_NAME = 'BACKUP_NEW_PL_EXAM_ID'
         )
         OR NOT EXISTS (
-          SELECT 1
-          FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = SCHEMA_NAME()
+          SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_SCHEMA = @PlanningSchema
             AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
             AND COLUMN_NAME = 'BACKUP_SQL_LOGIN'
         )
         OR (
           SELECT COUNT(*)
           FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = SCHEMA_NAME()
+          WHERE TABLE_SCHEMA = @PlanningSchema
             AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
         ) <> (
           SELECT COUNT(*) + 4
           FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = SCHEMA_NAME()
+          WHERE TABLE_SCHEMA = @PlanningSchema
             AND TABLE_NAME = 'PLANNING'
         )
         OR EXISTS (
           SELECT 1
           FROM INFORMATION_SCHEMA.COLUMNS SOURCE_COLUMN
-          WHERE SOURCE_COLUMN.TABLE_SCHEMA = SCHEMA_NAME()
+          WHERE SOURCE_COLUMN.TABLE_SCHEMA = @PlanningSchema
             AND SOURCE_COLUMN.TABLE_NAME = 'PLANNING'
             AND NOT EXISTS (
               SELECT 1
