@@ -432,8 +432,7 @@ class PlanningRepository {
             THEN 1 ELSE 0
           END
             AS REFERRAL_DESCRIPTION_MATCH,
-          CONVERT(varchar(max), CONVERT(varbinary(max), D.DESCRIPTION), 2)
-            AS REFERRAL_DESCRIPTION_HEX
+          CAST(NULL AS varchar(max)) AS REFERRAL_DESCRIPTION_HEX
         FROM PLANNING P
         INNER JOIN PATDIREC D
           ON D.PLANNING_ID = P.PLANNING_ID
