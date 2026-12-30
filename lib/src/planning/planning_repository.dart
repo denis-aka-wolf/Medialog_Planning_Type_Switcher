@@ -426,7 +426,7 @@ class PlanningRepository {
         SELECT
           P.PL_EXAM_ID AS PLANNING_EXAM_ID,
           D.PL_EXAM_ID AS REFERRAL_EXAM_ID,
-          D.DESCRIPTION AS REFERRAL_DESCRIPTION
+          LTRIM(RTRIM(CONVERT(nvarchar(max), D.DESCRIPTION))) AS REFERRAL_DESCRIPTION
         FROM PLANNING P
         INNER JOIN PATDIREC D
           ON D.PLANNING_ID = P.PLANNING_ID
@@ -437,12 +437,28 @@ class PlanningRepository {
         'planningId': planningId,
         'referralId': referralId,
       });
+      final verified = verificationRows.length == 1
+          ? verificationRows.single
+          : <String, Object?>{};
+      final verifiedPlanningExamId = asInt(verified['PLANNING_EXAM_ID']);
+      final verifiedReferralExamId = asInt(verified['REFERRAL_EXAM_ID']);
+      final verifiedDescription =
+          verified['REFERRAL_DESCRIPTION']?.toString().trim();
       if (verificationRows.length != 1 ||
-          asInt(verificationRows.single['PLANNING_EXAM_ID']) != newExamId ||
-          asInt(verificationRows.single['REFERRAL_EXAM_ID']) != newExamId ||
-          verificationRows.single['REFERRAL_DESCRIPTION']?.toString() != newExamName) {
+          verifiedPlanningExamId != newExamId ||
+          verifiedReferralExamId != newExamId ||
+          verifiedDescription != newExamName.trim()) {
         throw StateError(
-          'Проверка не подтвердила новый вид в документе и записи. Изменения отменены.',
+          'Проверка после UPDATE не совпала. '
+          'Ожидалось: PLANNING.PL_EXAM_ID=$newExamId, '
+          'PATDIREC.PL_EXAM_ID=$newExamId, '
+          'PATDIREC.DESCRIPTION="' + newExamName + '". '
+          'Получено: строк проверки=${verificationRows.length}, '
+          'PLANNING.PL_EXAM_ID=$verifiedPlanningExamId, '
+          'PATDIREC.PL_EXAM_ID=$verifiedReferralExamId, '
+          'PATDIREC.DESCRIPTION="' +
+          '${verified['REFERRAL_DESCRIPTION']}". '
+          'Транзакция отменена.',
         );
       }
 
