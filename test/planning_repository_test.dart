@@ -83,6 +83,8 @@ class _FakeBridge implements SqlServerBridge {
         'PL_EXAM_ID': currentReferralExamId,
       });
     }
+    // Handle the UPDATE and verification statements before the generic
+    // PL_EXAM lookup: both now contain "FROM PL_EXAM E" subqueries/joins.
     if (sql.contains('FROM PL_EXAM E')) {
       return eligibleExamIds
           .map((id) => <String, Object?>{
@@ -273,7 +275,8 @@ void main() {
         (sql) => sql.contains('REFERRAL_EXAM_ID'),
       );
       expect(verifySql, contains('CONVERT(nvarchar(max), D.DESCRIPTION)'));
-      expect(verifySql, contains('CONVERT(nvarchar(max), @newExamName)'));
+      expect(verifySql, contains('CONVERT(nvarchar(max), E.NAME)'));
+      expect(verifySql, isNot(contains('@newExamName')));
       expect(verifySql, isNot(contains('varbinary')));
       expect(bridge.committed, isTrue);
     });
