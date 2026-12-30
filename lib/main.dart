@@ -53,6 +53,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
   List<PlanningExamType> _availableExamTypes = const [];
   bool _loadingPlanning = false;
   String? _planningError;
+  String? _medialogUserName;
 
   @override
   void initState() {
@@ -132,6 +133,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       _planningRecord = null;
       _availableExamTypes = const [];
       _planningError = null;
+      _medialogUserName = null;
       _loadingPlanning = false;
     });
     SqlServerBridgeClient? bridge;
@@ -162,11 +164,37 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       await old?.close();
       if (mounted) setState(() => _serverInfo = info);
       await _loadPlanningContext(_bridge!);
+      await _loadMedialogUser(_bridge!);
     } catch (error) {
       await bridge?.close();
       if (mounted) setState(() => _connectionError = error.toString());
     } finally {
       if (mounted) setState(() => _connecting = false);
+    }
+  }
+
+
+  Future<void> _loadMedialogUser(SqlServerBridgeClient bridge) async {
+    final login = widget.parameters.medialogUser?.trim();
+    if (login == null || login.isEmpty) return;
+    try {
+      final rows = await bridge.query('''
+        SELECT TOP 2 NOM, PRENOM, PATRONYME
+        FROM MEDECINS
+        WHERE LOGIN2 = @medialogUser
+      ''', parameters: {'medialogUser': login});
+      if (!mounted) return;
+      if (rows.length == 1) {
+        final row = rows.first;
+        final name = [
+          row['NOM']?.toString().trim() ?? '',
+          row['PRENOM']?.toString().trim() ?? '',
+          row['PATRONYME']?.toString().trim() ?? '',
+        ].where((part) => part.isNotEmpty).join(' ');
+        setState(() => _medialogUserName = name.isEmpty ? null : name);
+      }
+    } catch (_) {
+      // User display is supplementary and must not interrupt the planning view.
     }
   }
 
@@ -260,14 +288,18 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                     const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Planning Type Switcher', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
                       SizedBox(height: 3),
-                      Text('Запись на приём, пациент и доступные виды направления', style: TextStyle(color: Color(0xFF687586), fontSize: 13)),
+                      Text('Изменение вида приема без необходимости корректировки связанных документов', style: TextStyle(color: Color(0xFF687586), fontSize: 13)),
                     ])),
                     if (parameters.medialogUser?.isNotEmpty == true)
                       Padding(
                         padding: const EdgeInsets.only(right: 12),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                           const Text('Пользователь Медиалога', style: TextStyle(color: Color(0xFF687586), fontSize: 11)),
-                          Text(parameters.medialogUser!, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(_medialogUserName ?? parameters.medialogUser!,
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                          if (_medialogUserName != null)
+                            Text(parameters.medialogUser!,
+                              style: const TextStyle(color: Color(0xFF687586), fontSize: 11)),
                         ]),
                       ),
                     if (_serverInfo != null)
@@ -279,7 +311,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                             width: 10, height: 10,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
-                                color: Color(0xFFFFC533),
+                                color: Color(0xFF22A06B),
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -294,7 +326,10 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                   ]),
                   const SizedBox(height: 28),
                   if (_connecting) const LinearProgressIndicator(),
-                  if (_serverInfo != null) _StatusCard(title: 'Подключение установлено', content: _serverInfo!, icon: Icons.check_circle_outline, color: const Color(0xFF24764D)),
+                  if (_serverInfo != null &&
+                      parameters.server?.trim().isNotEmpty == true &&
+                      parameters.database?.trim().isNotEmpty == true)
+                    _StatusCard(title: 'Подключение установлено', content: _serverInfo!, icon: Icons.check_circle_outline, color: const Color(0xFF24764D)),
                   if (_connectionError != null) _StatusCard(title: 'Ошибка подключения', content: _connectionError!, icon: Icons.error_outline, color: const Color(0xFFB42318)),
                   Expanded(
                     child: _PlanningDetailsPanel(
