@@ -31,6 +31,10 @@ All SQL Server communication is routed through this bridge using a JSON Lines pr
 
 The current development stage implements bridge startup, SQL Server authentication (current Windows identity or SQL Server login), parameterized read-only queries, server diagnostics, and clean shutdown. Record modification is not enabled.
 
+The planning screen now reads the launch-context appointment from `PLANNING` using `AF_CURRENT_PLANNING` and, when supplied, verifies `AF_CURRENT_PLANNING_PATIENT`. It displays the visit date/time, duration, patient identity snapshot, planning subject, reason, comments, arrival/cancellation state, and the referral type currently stored in `PL_EXAM_ID`.
+
+Available appointment/referral types are loaded from `PL_EXAM` through `PL_SUBJ_EXAM` for the appointment's `PL_SUBJ_ID`. The query mirrors Automedi's `fMedExam` eligibility rules, including the `PL_SUROL` / `PL_EXROL` role filter and `EXAM_ORDER` ordering. The current type is marked separately from the available list if it is no longer eligible. This stage is read-only: it does not update `PLANNING` or change the selected type.
+
 The connection dialog saves connection preferences in the current Windows user's AppData profile. Server, port, database, authentication mode, username and compatibility switches are remembered. SQL passwords are protected with Windows DPAPI for the current Windows user before being written to the settings file. On application startup, saved credentials are decrypted by the SQL Bridge and an automatic connection is attempted. A small yellow status indicator appears when the connection is established.
 
 The connection dialog exposes two independent compatibility controls:
