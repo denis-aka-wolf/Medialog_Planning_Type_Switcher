@@ -173,34 +173,42 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
   Future<void> _loadPlanningContext(SqlServerBridgeClient bridge) async {
     final rawPlanningId = widget.parameters.planningId;
     if (rawPlanningId == null || rawPlanningId.trim().isEmpty) {
-      if (mounted) setState(() {
-        _planningRecord = null;
-        _availableExamTypes = const [];
-        _planningError = 'Медиалог не передал AF_CURRENT_PLANNING. Запись для просмотра не определена.';
-      });
+      if (mounted) {
+        setState(() {
+          _planningRecord = null;
+          _availableExamTypes = const [];
+          _planningError = 'Медиалог не передал AF_CURRENT_PLANNING. Запись для просмотра не определена.';
+        });
+      }
       return;
     }
     final planningId = int.tryParse(rawPlanningId.trim());
     if (planningId == null || planningId <= 0) {
-      if (mounted) setState(() => _planningError =
-          'Некорректный идентификатор записи AF_CURRENT_PLANNING: $rawPlanningId');
+      if (mounted) {
+        setState(() => _planningError =
+            'Некорректный идентификатор записи AF_CURRENT_PLANNING: $rawPlanningId');
+      }
       return;
     }
     final rawPatientId = widget.parameters.patientId;
     final patientId = rawPatientId == null || rawPatientId.trim().isEmpty
         ? null : int.tryParse(rawPatientId.trim());
     if (rawPatientId != null && rawPatientId.trim().isNotEmpty && patientId == null) {
-      if (mounted) setState(() => _planningError =
-          'Некорректный идентификатор пациента AF_CURRENT_PLANNING_PATIENT: $rawPatientId');
+      if (mounted) {
+        setState(() => _planningError =
+            'Некорректный идентификатор пациента AF_CURRENT_PLANNING_PATIENT: $rawPatientId');
+      }
       return;
     }
 
-    if (mounted) setState(() {
-      _loadingPlanning = true;
-      _planningError = null;
-      _planningRecord = null;
-      _availableExamTypes = const [];
-    });
+    if (mounted) {
+      setState(() {
+        _loadingPlanning = true;
+        _planningError = null;
+        _planningRecord = null;
+        _availableExamTypes = const [];
+      });
+    }
     try {
       final repository = PlanningRepository(bridge);
       final record = await repository.loadRecord(
@@ -216,10 +224,12 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       final types = record.subjectId == null
           ? const <PlanningExamType>[]
           : await repository.loadAvailableExamTypes(record.subjectId!);
-      if (mounted) setState(() {
-        _planningRecord = record;
-        _availableExamTypes = types;
-      });
+      if (mounted) {
+        setState(() {
+          _planningRecord = record;
+          _availableExamTypes = types;
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _planningError = error.toString());
     } finally {
@@ -341,7 +351,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
         child: Center(child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.event_note_outlined, size: 42, color: Color(0xFF8793A1)),
+            const Icon(Icons.event_note_outlined, size: 42, color: Color(0xFF8793A1)),
             const SizedBox(height: 12),
             const Text('Контекст записи на приём', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
