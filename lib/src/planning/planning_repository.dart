@@ -57,6 +57,7 @@ class PlanningRepository {
               "NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100), $alias.[$column]))), '')")
           .toList(growable: false);
       if (projections.isEmpty) return 'CAST(NULL AS nvarchar(100))';
+      if (projections.length == 1) return projections.single;
       return 'COALESCE(${projections.join(', ')})';
     }
 
