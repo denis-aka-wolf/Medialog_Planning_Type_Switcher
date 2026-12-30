@@ -442,8 +442,9 @@ class PlanningRepository {
           : <String, Object?>{};
       final verifiedPlanningExamId = asInt(verified['PLANNING_EXAM_ID']);
       final verifiedReferralExamId = asInt(verified['REFERRAL_EXAM_ID']);
-      final verifiedDescription =
-          verified['REFERRAL_DESCRIPTION']?.toString().trim();
+      final actualDescription =
+          verified['REFERRAL_DESCRIPTION']?.toString() ?? 'NULL';
+      final verifiedDescription = actualDescription.trim();
       if (verificationRows.length != 1 ||
           verifiedPlanningExamId != newExamId ||
           verifiedReferralExamId != newExamId ||
@@ -452,12 +453,11 @@ class PlanningRepository {
           'Проверка после UPDATE не совпала. '
           'Ожидалось: PLANNING.PL_EXAM_ID=$newExamId, '
           'PATDIREC.PL_EXAM_ID=$newExamId, '
-          'PATDIREC.DESCRIPTION="' + newExamName + '". '
+          'PATDIREC.DESCRIPTION="$newExamName". '
           'Получено: строк проверки=${verificationRows.length}, '
           'PLANNING.PL_EXAM_ID=$verifiedPlanningExamId, '
           'PATDIREC.PL_EXAM_ID=$verifiedReferralExamId, '
-          'PATDIREC.DESCRIPTION="' +
-          (verified['REFERRAL_DESCRIPTION']?.toString() ?? 'NULL') + '". '
+          'PATDIREC.DESCRIPTION="$actualDescription". '
           'Транзакция отменена.',
         );
       }
