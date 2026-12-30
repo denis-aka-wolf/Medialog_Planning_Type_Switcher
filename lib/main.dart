@@ -617,7 +617,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             _PlanningSection(
-              title: 'Вид направления',
+              title: 'Вид направления в документе',
               icon: Icons.medical_services_outlined,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
