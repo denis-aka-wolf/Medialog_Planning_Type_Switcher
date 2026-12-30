@@ -91,3 +91,8 @@ Resolve dependencies and run:
 flutter pub get
 flutter run -d windows -- AF_CURRENT_PLANNING=1381930 AF_CURRENT_PLANNING_DATE=12.01.2027 AF_CURRENT_PLANNING_PATIENT=70255
 ```
+
+
+## Безопасность изменения записи
+
+Порядок резервирования и изменения вида направления описан в [документе безопасности записи](docs/database-write-safety.md).
