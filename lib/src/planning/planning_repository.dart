@@ -457,7 +457,7 @@ class PlanningRepository {
           'PLANNING.PL_EXAM_ID=$verifiedPlanningExamId, '
           'PATDIREC.PL_EXAM_ID=$verifiedReferralExamId, '
           'PATDIREC.DESCRIPTION="' +
-          '${verified['REFERRAL_DESCRIPTION']}". '
+          (verified['REFERRAL_DESCRIPTION']?.toString() ?? 'NULL') + '". '
           'Транзакция отменена.',
         );
       }
