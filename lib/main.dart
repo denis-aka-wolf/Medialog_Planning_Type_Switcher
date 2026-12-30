@@ -357,13 +357,14 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                       const Padding(
                         padding: EdgeInsets.only(right: 10),
                         child: Tooltip(
-                          message: 'Подключено к SQL Server',
+                          message: 'Подключено к Медиалогу',
                           child: SizedBox(
-                            width: 10, height: 10,
+                            width: 6,
+                            height: 40,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 color: Color(0xFF22A06B),
-                                shape: BoxShape.circle,
+                                borderRadius: BorderRadius.all(Radius.circular(999)),
                               ),
                             ),
                           ),
