@@ -4,7 +4,18 @@ import 'dart:io';
 
 import 'sql_server_settings.dart';
 
-class SqlServerBridgeClient {
+abstract interface class SqlServerBridge {
+  Future<void> beginTransaction();
+  Future<void> commitTransaction();
+  Future<void> rollbackTransaction();
+  @override
+  Future<List<Map<String, Object?>>> query(
+    String sql, {
+    Map<String, Object?> parameters = const {},
+  });
+}
+
+class SqlServerBridgeClient implements SqlServerBridge {
   SqlServerBridgeClient._(this._process) {
     _process.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen(
       _handleResponse,
@@ -67,14 +78,17 @@ class SqlServerBridgeClient {
   Future<String> unprotectSecret(String value) async =>
       (await _request('unprotectSecret', {'value': value})).toString();
 
+  @override
   Future<void> beginTransaction() async {
     await _request('beginTransaction', const {});
   }
 
+  @override
   Future<void> commitTransaction() async {
     await _request('commitTransaction', const {});
   }
 
+  @override
   Future<void> rollbackTransaction() async {
     await _request('rollbackTransaction', const {});
   }
