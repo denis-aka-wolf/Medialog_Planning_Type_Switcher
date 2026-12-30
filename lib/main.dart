@@ -208,10 +208,10 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
         expectedPatientId: patientId,
       );
       if (record == null) {
-        throw StateError(
-          'Запись PLANNING_ID=$planningId не найдена или не соответствует пациенту '
-          '${patientId ?? 'из параметров запуска'}.',
-        );
+        final message = patientId == null
+            ? 'Запись PLANNING_ID=$planningId не найдена.'
+            : 'Запись PLANNING_ID=$planningId не найдена или не соответствует пациенту $patientId.';
+        throw StateError(message);
       }
       final types = record.subjectId == null
           ? const <PlanningExamType>[]
