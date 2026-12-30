@@ -182,6 +182,14 @@ void main() {
       expect(bridge.statements.any((sql) => sql.contains('UPDATE PLANNING')), isFalse);
     });
 
+    test('rolls back if a backup insert does not preserve exactly one row', () async {
+      final bridge = _FakeBridge(backupRows: 0);
+      await expectLater(save(bridge), throwsStateError);
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.statements.any((sql) => sql.contains('UPDATE PATDIREC')), isFalse);
+      expect(bridge.statements.any((sql) => sql.contains('UPDATE PLANNING')), isFalse);
+    });
+
     test('rolls back if the second backup cannot be created', () async {
       final bridge = _FakeBridge(failPlanningBackup: true);
       await expectLater(save(bridge), throwsStateError);
@@ -220,6 +228,13 @@ void main() {
 
     test('rolls back if the planning update does not affect exactly one row', () async {
       final bridge = _FakeBridge(planningUpdatedRows: 0);
+      await expectLater(save(bridge), throwsStateError);
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.committed, isFalse);
+    });
+
+    test('rolls back if read-back does not confirm the referral ID', () async {
+      final bridge = _FakeBridge(verifiedReferralExamId: 10);
       await expectLater(save(bridge), throwsStateError);
       expect(bridge.rolledBack, isTrue);
       expect(bridge.committed, isFalse);
