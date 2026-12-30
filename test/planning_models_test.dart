@@ -1,0 +1,82 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:planning_type_switcher/src/planning/planning_models.dart';
+
+void main() {
+  group('PlanningRecord', () {
+    test('maps the appointment, patient and selected referral type', () {
+      final record = PlanningRecord.fromRow({
+        'PLANNING_ID': 1381930,
+        'PL_SUBJ_ID': 1266,
+        'SUBJECT_NAME': 'Dr Example',
+        'PATIENTS_ID': 70255,
+        'NOM': 'Иванов',
+        'PRENOM': 'Иван',
+        'PATRONYME': 'Иванович',
+        'DATE_CONS': '2027-01-12T00:00:00',
+        'HEURE': 930,
+        'DUREE': 30,
+        'DUREE_TEXT': '30 минут',
+        'MOTIF': 'Контрольный осмотр',
+        'COMMENTAIRE': 'Комментарий',
+        'PL_EXAM_ID': 44,
+        'EXAM_NAME': 'Консультация',
+        'PATIENT_ARRIVEE': true,
+        'CANCELLED': false,
+        'CREATE_DATE_TIME': '2027-01-01T10:00:00',
+      });
+
+      expect(record.id, 1381930);
+      expect(record.subjectId, 1266);
+      expect(record.subjectName, 'Dr Example');
+      expect(record.patientId, 70255);
+      expect(record.patientName, 'Иванов Иван Иванович');
+      expect(record.visitTime, 930);
+      expect(record.selectedExamId, 44);
+      expect(record.selectedExamName, 'Консультация');
+      expect(record.patientArrived, isTrue);
+      expect(record.cancelled, isFalse);
+    });
+
+    test('handles missing optional patient and referral values', () {
+      final record = PlanningRecord.fromRow({
+        'PLANNING_ID': '15',
+        'NOM': 'Петров',
+        'PRENOM': null,
+        'PATRONYME': '',
+      });
+
+      expect(record.patientName, 'Петров');
+      expect(record.selectedExamId, isNull);
+      expect(record.selectedExamName, isEmpty);
+    });
+  });
+
+  group('planning display formatters', () {
+    test('formats date and HHMM time', () {
+      expect(formatPlanningDate('2027-01-12T00:00:00'), '12.01.2027');
+      expect(formatPlanningTime(930), '09:30');
+      expect(formatPlanningTime(1545), '15:45');
+    });
+
+    test('keeps invalid or missing values safe', () {
+      expect(formatPlanningDate(null), 'Не указана');
+      expect(formatPlanningDate('unknown-date'), 'unknown-date');
+      expect(formatPlanningTime(null), 'Не указано');
+      expect(formatPlanningTime(2560), '2560');
+    });
+  });
+
+  test('maps available referral types', () {
+    final type = PlanningExamType.fromRow({
+      'PL_EXAM_ID': 44,
+      'NAME': 'Консультация',
+      'DUREE': '30',
+      'EXAM_ORDER': 2,
+    });
+
+    expect(type.id, 44);
+    expect(type.name, 'Консультация');
+    expect(type.duration, '30');
+    expect(type.order, 2);
+  });
+}
