@@ -129,6 +129,10 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       _connecting = true;
       _connectionError = null;
       _serverInfo = null;
+      _planningRecord = null;
+      _availableExamTypes = const [];
+      _planningError = null;
+      _loadingPlanning = false;
     });
     SqlServerBridgeClient? bridge;
     try {
@@ -390,7 +394,8 @@ class _PlanningDetailsPanel extends StatelessWidget {
                       ? 'ID ${record!.subjectId ?? 'не указан'}' : record!.subjectName),
                   _PlanningValue(label: 'Прибытие пациента', value: record!.patientArrived == null
                       ? 'Не указано' : (record!.patientArrived! ? 'Отмечено' : 'Не отмечено')),
-                  _PlanningValue(label: 'Статус записи', value: record!.cancelled == true ? 'Отменена' : 'Активна'),
+                  _PlanningValue(label: 'Статус записи', value: record!.cancelled == null
+                      ? 'Не указан' : (record!.cancelled! ? 'Отменена' : 'Активна')),
                 ],
               ),
             ),
