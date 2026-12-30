@@ -441,7 +441,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Данные записи и доступные виды направления загружаются из SQL Server в режиме чтения.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
+                  const Text('Данные записи и доступные виды направления загружаются из SQL Server. Изменяется только вид направления записи.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
                 ],
               ),
             ),
