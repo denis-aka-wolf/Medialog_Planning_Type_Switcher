@@ -283,7 +283,7 @@ class PlanningRepository {
         );
       }
       final quotedBackupTable =
-          '[\${backupSchema.replaceAll(']', ']]')}].[MYMED_PLANNING_BACKUP]';
+          '[${backupSchema.replaceAll(']', ']]')}].[MYMED_PLANNING_BACKUP]';
 
       final backupResult = await _bridge.query('''
         INSERT INTO $quotedBackupTable
