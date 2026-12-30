@@ -4,6 +4,8 @@ Windows desktop utility for inspecting launch parameters and working with planni
 
 ## Launch parameters
 
+The complete launch contract, including diagnostic flags and examples, is documented in [docs/launch-parameters.md](docs/launch-parameters.md).
+
 The application retains every argument in its original order, including repeated keys, arguments without an equals sign, and the complete value after the first equals sign.
 
 Recognized parameters:
