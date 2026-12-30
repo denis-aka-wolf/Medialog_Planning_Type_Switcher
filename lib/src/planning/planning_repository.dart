@@ -90,7 +90,9 @@ class PlanningRepository {
         P.COMMENTAIRE,
         P.PL_EXAM_ID AS PLANNING_PL_EXAM_ID,
         PD.PATDIREC_ID,
-        (SELECT COUNT(*) FROM PATDIREC DCOUNT WHERE DCOUNT.PLANNING_ID = P.PLANNING_ID) AS REFERRAL_COUNT,
+        (SELECT COUNT(*) FROM PATDIREC DCOUNT
+         WHERE DCOUNT.PLANNING_ID = P.PLANNING_ID
+            OR DCOUNT.PLANNING_CR_ID = P.PLANNING_ID) AS REFERRAL_COUNT,
         PD.PL_EXAM_ID AS REFERRAL_PL_EXAM_ID,
         E.NAME AS REFERRAL_EXAM_NAME,
         P.PATIENT_ARRIVEE,
@@ -103,7 +105,9 @@ class PlanningRepository {
       FROM PLANNING P
       LEFT OUTER JOIN PATIENTS PT ON PT.PATIENTS_ID = P.PATIENTS_ID
       LEFT OUTER JOIN PL_SUBJ S ON S.PL_SUBJ_ID = P.PL_SUBJ_ID
-      LEFT OUTER JOIN PATDIREC PD ON PD.PLANNING_ID = P.PLANNING_ID
+      LEFT OUTER JOIN PATDIREC PD
+        ON PD.PLANNING_ID = P.PLANNING_ID
+        OR PD.PLANNING_CR_ID = P.PLANNING_ID
       LEFT OUTER JOIN PL_EXAM E ON E.PL_EXAM_ID = PD.PL_EXAM_ID
       LEFT OUTER JOIN MEDECINS MC ON MC.MEDECINS_ID = P.MEDECINS_CREATOR_ID
       WHERE P.PLANNING_ID = @planningId$patientPredicate
@@ -314,9 +318,10 @@ class PlanningRepository {
       }
 
       final referralRows = await _bridge.query('''
-        SELECT PATDIREC_ID, PLANNING_ID, PATIENTS_ID, PL_EXAM_ID
+        SELECT PATDIREC_ID, PLANNING_ID, PLANNING_CR_ID, PATIENTS_ID, PL_EXAM_ID
         FROM PATDIREC WITH (UPDLOCK, HOLDLOCK)
         WHERE PLANNING_ID = @planningId
+           OR PLANNING_CR_ID = @planningId
       ''', parameters: {'planningId': planningId});
       if (referralRows.length != 1) {
         throw StateError(
@@ -366,7 +371,7 @@ class PlanningRepository {
         UPDATE PATDIREC
         SET PL_EXAM_ID = @newExamId
         WHERE PATDIREC_ID = @referralId
-          AND PLANNING_ID = @planningId
+          AND (PLANNING_ID = @planningId OR PLANNING_CR_ID = @planningId)
           AND (
             PL_EXAM_ID = @oldExamId
             OR (PL_EXAM_ID IS NULL AND @oldExamId IS NULL)
@@ -415,7 +420,9 @@ class PlanningRepository {
           P.PL_EXAM_ID AS PLANNING_EXAM_ID,
           D.PL_EXAM_ID AS REFERRAL_EXAM_ID
         FROM PLANNING P
-        INNER JOIN PATDIREC D ON D.PLANNING_ID = P.PLANNING_ID
+        INNER JOIN PATDIREC D
+          ON D.PLANNING_ID = P.PLANNING_ID
+          OR D.PLANNING_CR_ID = P.PLANNING_ID
         WHERE P.PLANNING_ID = @planningId
           AND D.PATDIREC_ID = @referralId
       ''', parameters: {
