@@ -83,18 +83,6 @@ class _FakeBridge implements SqlServerBridge {
         'PL_EXAM_ID': currentReferralExamId,
       });
     }
-    // Handle UPDATE and verification before the generic PL_EXAM lookup:
-    // those statements also contain "FROM PL_EXAM E".
-    if (sql.contains('FROM PL_EXAM E')) {
-      return eligibleExamIds
-          .map((id) => <String, Object?>{
-                'PL_EXAM_ID': id,
-                'NAME': 'Exam $id',
-                'DUREE': 30,
-                'EXAM_ORDER': id,
-              })
-          .toList(growable: false);
-    }
     if (sql.contains('BACKUP_SCHEMA_OK')) {
       return [{'BACKUP_SCHEMA': 'dbo', 'BACKUP_SCHEMA_OK': 1}];
     }
@@ -123,6 +111,16 @@ class _FakeBridge implements SqlServerBridge {
         'REFERRAL_DESCRIPTION_MATCH':
             verifiedReferralDescription.trimRight() == expectedDescription.trimRight() ? 1 : 0,
       }];
+    }
+    if (sql.contains('FROM PL_EXAM E')) {
+      return eligibleExamIds
+          .map((id) => <String, Object?>{
+                'PL_EXAM_ID': id,
+                'NAME': 'Exam $id',
+                'DUREE': 30,
+                'EXAM_ORDER': id,
+              })
+          .toList(growable: false);
     }
     throw StateError('Unexpected SQL in test: $sql');
   }
