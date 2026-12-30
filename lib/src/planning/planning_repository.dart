@@ -4,7 +4,7 @@ import 'planning_models.dart';
 class PlanningRepository {
   const PlanningRepository(this._bridge);
 
-  final SqlServerBridgeClient _bridge;
+  final SqlServerBridge _bridge;
 
   Future<PlanningRecord?> loadRecord({
     required int planningId,
@@ -283,6 +283,21 @@ class PlanningRepository {
       if (updateResult.isEmpty ||
           asInt(updateResult.first['AFFECTED_ROWS']) != 1) {
         throw StateError('Запись не была изменена. Резервная копия и изменение отменены.');
+      }
+
+      // Read the value back inside the same transaction. This catches
+      // unexpected trigger behavior or provider/result handling problems
+      // before the transaction is committed.
+      final verificationRows = await _bridge.query('''
+        SELECT PL_EXAM_ID
+        FROM PLANNING
+        WHERE PLANNING_ID = @planningId
+      ''', parameters: {'planningId': planningId});
+      if (verificationRows.length != 1 ||
+          asInt(verificationRows.single['PL_EXAM_ID']) != newExamId) {
+        throw StateError(
+          'Проверка после обновления не подтвердила новый вид направления. Изменения отменены.',
+        );
       }
 
       await _bridge.commitTransaction();
