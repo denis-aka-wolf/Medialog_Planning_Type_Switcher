@@ -75,7 +75,8 @@ class _FakeBridge implements SqlServerBridge {
     if (sql.contains('FROM PATDIREC WITH (UPDLOCK, HOLDLOCK)')) {
       return List.generate(referralCount, (index) => {
         'PATDIREC_ID': 456 + index,
-        'PLANNING_ID': 123,
+        'PLANNING_ID': null,
+        'PLANNING_CR_ID': 123,
         'PATIENTS_ID': 77,
         'PL_EXAM_ID': currentReferralExamId,
       });
@@ -117,6 +118,9 @@ class _FakeBridge implements SqlServerBridge {
   }
 }
 
+String referralUpdateSql(List<String> statements) =>
+    statements.firstWhere((sql) => sql.contains('UPDATE PATDIREC'));
+
 void main() {
   group('PlanningRepository.saveExamType', () {
     Future<void> save(_FakeBridge bridge) => PlanningRepository(bridge).saveExamType(
@@ -151,6 +155,13 @@ void main() {
       expect(planningUpdate, greaterThan(referralUpdate));
       expect(verify, greaterThan(planningUpdate));
       expect(bridge.statements.where((sql) => sql.contains('CROSS JOIN')).length, 2);
+      final referralLookup = bridge.statements.firstWhere(
+        (sql) => sql.contains('FROM PATDIREC WITH (UPDLOCK, HOLDLOCK)'),
+      );
+      expect(referralLookup, contains('PLANNING_CR_ID = @planningId'));
+      expect(referralUpdateSql(bridge.statements), contains('PLANNING_CR_ID = @planningId'));
+      expect(bridge.statements.firstWhere((sql) => sql.contains('REFERRAL_EXAM_ID')),
+          contains('D.PLANNING_CR_ID = P.PLANNING_ID'));
     });
 
     test('attempts rollback if transaction startup reports an error', () async {
