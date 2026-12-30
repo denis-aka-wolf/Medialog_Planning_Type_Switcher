@@ -130,6 +130,7 @@ void main() {
         (sql) => sql.contains('FROM PL_EXAM E'),
       );
       expect(eligibilitySql, contains('E.REC_PLANNING = 1'));
+      expect(eligibilitySql, contains('WITH (HOLDLOCK)'));
       expect(updateIndex, greaterThan(backupIndex));
       expect(verifyIndex, greaterThan(updateIndex));
       expect(
