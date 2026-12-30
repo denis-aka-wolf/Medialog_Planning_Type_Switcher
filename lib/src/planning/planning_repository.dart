@@ -460,7 +460,7 @@ class PlanningRepository {
           'Проверка после UPDATE не совпала. '
           'Ожидалось: PLANNING.PL_EXAM_ID=$newExamId, '
           'PATDIREC.PL_EXAM_ID=$newExamId, '
-          'PATDIREC.DESCRIPTION="$newExamName". '
+          'PATDIREC.DESCRIPTION совпадает с PL_EXAM.NAME=$descriptionMatches. '
           'Получено: строк проверки=${verificationRows.length}, '
           'PLANNING.PL_EXAM_ID=$verifiedPlanningExamId, '
           'PATDIREC.PL_EXAM_ID=$verifiedReferralExamId, '
