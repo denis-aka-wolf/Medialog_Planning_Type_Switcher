@@ -31,7 +31,7 @@ All SQL Server communication is routed through this bridge using a JSON Lines pr
 
 The current development stage implements bridge startup, SQL Server authentication (current Windows identity or SQL Server login), parameterized read-only queries, server diagnostics, and clean shutdown. Record modification is not enabled.
 
-The connection dialog saves non-secret connection preferences in the current Windows user's AppData profile. Server, port, database, authentication mode, username and compatibility switches are remembered. The SQL password is deliberately never written to the settings file.
+The connection dialog saves connection preferences in the current Windows user's AppData profile. Server, port, database, authentication mode, username and compatibility switches are remembered. SQL passwords are protected with Windows DPAPI for the current Windows user before being written to the settings file. On application startup, saved credentials are decrypted by the SQL Bridge and an automatic connection is attempted. A small yellow status indicator appears when the connection is established.
 
 The connection dialog exposes two independent compatibility controls:
 
