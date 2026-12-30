@@ -3,7 +3,7 @@ import 'package:planning_type_switcher/src/planning/planning_models.dart';
 
 void main() {
   group('PlanningRecord', () {
-    test('maps the appointment, patient and selected referral type', () {
+    test('maps the appointment, patient, creator and selected referral type', () {
       final record = PlanningRecord.fromRow({
         'PLANNING_ID': 1381930,
         'PL_SUBJ_ID': 1266,
@@ -24,7 +24,10 @@ void main() {
         'EXAM_NAME': 'Консультация',
         'PATIENT_ARRIVEE': true,
         'CANCELLED': false,
-        'CREATE_DATE_TIME': '2027-01-01T10:00:00',
+        'CREATE_DATE_TIME': '2027-01-01T11:13:31.0000000',
+        'CREATOR_NOM': 'Создатель',
+        'CREATOR_PRENOM': 'Ирина',
+        'CREATOR_PATRONYME': 'Петровна',
       });
 
       expect(record.id, 1381930);
@@ -39,6 +42,8 @@ void main() {
       expect(record.selectedExamName, 'Консультация');
       expect(record.patientArrived, isTrue);
       expect(record.cancelled, isFalse);
+      expect(record.createdBy, 'Создатель Ирина Петровна');
+      expect(formatPlanningDateTime(record.createdAt), '11:13 01.01.2027');
     });
 
     test('handles missing optional patient and referral values', () {
@@ -54,12 +59,14 @@ void main() {
       expect(record.patientPhone, isEmpty);
       expect(record.selectedExamId, isNull);
       expect(record.selectedExamName, isEmpty);
+      expect(record.createdBy, 'Не указан');
     });
   });
 
   group('planning display formatters', () {
-    test('formats date and HHMM time', () {
+    test('formats date, date-time and HHMM time', () {
       expect(formatPlanningDate('2027-01-12T00:00:00'), '12.01.2027');
+      expect(formatPlanningDateTime('2027-01-01T11:13:31.0000000'), '11:13 01.01.2027');
       expect(formatPlanningTime(930), '09:30');
       expect(formatPlanningTime(1545), '15:45');
     });
@@ -67,6 +74,7 @@ void main() {
     test('keeps invalid or missing values safe', () {
       expect(formatPlanningDate(null), 'Не указана');
       expect(formatPlanningDate('unknown-date'), 'unknown-date');
+      expect(formatPlanningDateTime(null), 'Не указана');
       expect(formatPlanningTime(null), 'Не указано');
       expect(formatPlanningTime(2560), '2560');
     });
