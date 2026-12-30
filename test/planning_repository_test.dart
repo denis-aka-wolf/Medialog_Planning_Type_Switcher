@@ -169,6 +169,15 @@ void main() {
           contains('D.PLANNING_CR_ID = P.PLANNING_ID'));
     });
 
+    test('accepts a fixed-width referral description with trailing spaces', () async {
+      final bridge = _FakeBridge(verifiedReferralDescription: 'Exam 20   ');
+
+      await save(bridge);
+
+      expect(bridge.committed, isTrue);
+      expect(bridge.rolledBack, isFalse);
+    });
+
     test('attempts rollback if transaction startup reports an error', () async {
       final bridge = _FakeBridge(failBegin: true);
       await expectLater(save(bridge), throwsStateError);
