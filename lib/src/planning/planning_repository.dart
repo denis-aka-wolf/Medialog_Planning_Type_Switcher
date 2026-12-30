@@ -157,9 +157,10 @@ class PlanningRepository {
         );
       }
 
-      // SELECT INTO clones the actual PLANNING column definitions. The
-      // additional expressions prevent identity metadata from being copied,
-      // allowing the original identity value to be stored as ordinary data.
+      // The one-row join is intentional: SQL Server otherwise may carry
+      // the PLANNING identity property into SELECT INTO. A backup must store
+      // the original PLANNING_ID as data, not demand IDENTITY_INSERT on every
+      // subsequent append.
       await _bridge.query('''
         IF OBJECT_ID(N'MYMED_PLANNING_BACKUP', N'U') IS NULL
         BEGIN
@@ -170,8 +171,52 @@ class PlanningRepository {
             CAST(NULL AS int) AS BACKUP_NEW_PL_EXAM_ID,
             CAST(NULL AS nvarchar(128)) AS BACKUP_SQL_LOGIN
           INTO MYMED_PLANNING_BACKUP
-          FROM PLANNING P;
-        END
+          FROM PLANNING P
+          CROSS JOIN (SELECT 1 AS SINGLE_ROW) AS BACKUP_SOURCE;
+        END;
+
+        IF OBJECTPROPERTY(OBJECT_ID(N'MYMED_PLANNING_BACKUP'), 'TableHasIdentity') = 1
+        BEGIN
+          RAISERROR(
+            'MYMED_PLANNING_BACKUP has an identity column. The backup table is unsafe; do not write to PLANNING.',
+            16,
+            1
+          );
+          RETURN;
+        END;
+
+        IF NOT EXISTS (
+          SELECT 1
+          FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_NAME = 'MYMED_PLANNING_BACKUP'
+            AND COLUMN_NAME = 'BACKUP_DATE_UTC'
+        )
+        OR NOT EXISTS (
+          SELECT 1
+          FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_NAME = 'MYMED_PLANNING_BACKUP'
+            AND COLUMN_NAME = 'BACKUP_OLD_PL_EXAM_ID'
+        )
+        OR NOT EXISTS (
+          SELECT 1
+          FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_NAME = 'MYMED_PLANNING_BACKUP'
+            AND COLUMN_NAME = 'BACKUP_NEW_PL_EXAM_ID'
+        )
+        OR NOT EXISTS (
+          SELECT 1
+          FROM INFORMATION_SCHEMA.COLUMNS
+          WHERE TABLE_NAME = 'MYMED_PLANNING_BACKUP'
+            AND COLUMN_NAME = 'BACKUP_SQL_LOGIN'
+        )
+        BEGIN
+          RAISERROR(
+            'MYMED_PLANNING_BACKUP has an incompatible structure. PLANNING was not changed.',
+            16,
+            1
+          );
+          RETURN;
+        END;
       ''');
 
       final backupResult = await _bridge.query('''
