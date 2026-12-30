@@ -9,6 +9,7 @@ class _FakeBridge implements SqlServerBridge {
     this.backupRows = 1,
     this.updatedRows = 1,
     this.verifiedExamId = 20,
+    this.failBegin = false,
   });
 
   final int? currentExamId;
@@ -16,6 +17,7 @@ class _FakeBridge implements SqlServerBridge {
   final int backupRows;
   final int updatedRows;
   final int? verifiedExamId;
+  final bool failBegin;
   final List<String> statements = [];
   bool transactionOpen = false;
   bool committed = false;
@@ -23,6 +25,7 @@ class _FakeBridge implements SqlServerBridge {
 
   @override
   Future<void> beginTransaction() async {
+    if (failBegin) throw StateError('begin failed');
     transactionOpen = true;
     statements.add('BEGIN');
   }
@@ -84,6 +87,22 @@ class _FakeBridge implements SqlServerBridge {
 
 void main() {
   group('PlanningRepository.saveExamType', () {
+    test('attempts rollback if transaction startup reports an error', () async {
+      final bridge = _FakeBridge(failBegin: true);
+
+      await expectLater(
+        PlanningRepository(bridge).saveExamType(
+          planningId: 123,
+          expectedOldExamId: 10,
+          newExamId: 20,
+        ),
+        throwsStateError,
+      );
+
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.committed, isFalse);
+    });
+
     test('backs up, updates, verifies and commits in that order', () async {
       final bridge = _FakeBridge();
 
