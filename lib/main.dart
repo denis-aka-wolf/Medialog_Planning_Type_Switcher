@@ -326,9 +326,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                   ]),
                   const SizedBox(height: 28),
                   if (_connecting) const LinearProgressIndicator(),
-                  if (_serverInfo != null &&
-                      parameters.server?.trim().isNotEmpty == true &&
-                      parameters.database?.trim().isNotEmpty == true)
+                  if (_serverInfo != null && parameters.showDatabaseConnection)
                     _StatusCard(title: 'Подключение установлено', content: _serverInfo!, icon: Icons.check_circle_outline, color: const Color(0xFF24764D)),
                   if (_connectionError != null) _StatusCard(title: 'Ошибка подключения', content: _connectionError!, icon: Icons.error_outline, color: const Color(0xFFB42318)),
                   Expanded(
@@ -392,9 +390,17 @@ class _PlanningDetailsPanel extends StatelessWidget {
             const SizedBox(height: 8),
             Text(error ?? 'Ожидание параметров запуска Медиалога.', textAlign: TextAlign.center),
             const SizedBox(height: 18),
-            const Text('Параметры запуска', style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            SelectableText(launchParameters.items.map((item) => item.raw).join('\n')),
+            if (launchParameters.showLaunchParameters)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Параметры запуска Медиалога'),
+                subtitle: Text('${launchParameters.items.length} параметров'),
+                children: launchParameters.items.map((item) => ListTile(
+                  dense: true,
+                  title: SelectableText(item.raw,
+                    style: const TextStyle(fontFamily: 'Consolas', fontSize: 12)),
+                )).toList(growable: false),
+              ),
           ]),
         )),
       );
@@ -527,6 +533,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
             const Text('На этом этапе данные отображаются в режиме чтения. Запись в базе данных не изменяется.',
               style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
             const SizedBox(height: 8),
+            if (launchParameters.showLaunchParameters)
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               title: const Text('Параметры запуска Медиалога'),
