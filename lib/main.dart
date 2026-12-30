@@ -644,7 +644,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
                     style: TextStyle(color: Color(0xFF687586)))
                 else
                   ...examTypes.map((type) {
-                    final selected = type.id == record!.selectedExamId;
+                    final selected = type.id == selectedExamId;
                     return Container(
                       margin: const EdgeInsets.only(bottom: 6),
                       decoration: BoxDecoration(
