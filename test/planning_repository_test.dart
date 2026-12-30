@@ -83,8 +83,8 @@ class _FakeBridge implements SqlServerBridge {
         'PL_EXAM_ID': currentReferralExamId,
       });
     }
-    // Handle the UPDATE and verification statements before the generic
-    // PL_EXAM lookup: both now contain "FROM PL_EXAM E" subqueries/joins.
+    // Handle UPDATE and verification before the generic PL_EXAM lookup:
+    // those statements also contain "FROM PL_EXAM E".
     if (sql.contains('FROM PL_EXAM E')) {
       return eligibleExamIds
           .map((id) => <String, Object?>{
