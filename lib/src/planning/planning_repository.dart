@@ -112,47 +112,228 @@ class PlanningRepository {
     return PlanningRecord.fromRow(rows.first);
   }
 
-  /// Saves only PLANNING.PL_EXAM_ID. Before the update, the complete
-  /// original PLANNING row is copied into a dedicated typed backup table.
-  /// Backup and update share one transaction.
-  Future<void> saveExamType({
-    required int planningId,
-    required int? expectedOldExamId,
+  Future<String> _ensureBackupTable(String sourceTable) async {
+    const allowedTables = {'PLANNING', 'PATDIREC'};
+    if (!allowedTables.contains(sourceTable)) {
+      throw ArgumentError.value(sourceTable, 'sourceTable');
+    }
+
+    final backupTableName = 'MYMED_\${sourceTable}_BACKUP';
+    final rows = await _bridge.query('''
+      DECLARE @SourceSchema sysname;
+      SELECT TOP 1 @SourceSchema = TABLE_SCHEMA
+      FROM INFORMATION_SCHEMA.TABLES
+      WHERE TABLE_NAME = '$sourceTable'
+        AND TABLE_TYPE = 'BASE TABLE'
+      ORDER BY CASE
+        WHEN TABLE_SCHEMA = SCHEMA_NAME() THEN 0
+        WHEN TABLE_SCHEMA = 'dbo' THEN 1
+        ELSE 2
+      END;
+
+      IF @SourceSchema IS NULL
+      BEGIN
+        RAISERROR('Could not resolve source table schema.', 16, 1);
+        RETURN;
+      END;
+
+      DECLARE @BackupObject nvarchar(300);
+      DECLARE @BackupTable sysname = '$backupTableName';
+      SET @BackupObject = QUOTENAME(@SourceSchema) + N'.' + QUOTENAME(@BackupTable);
+
+      IF OBJECT_ID(@BackupObject, N'U') IS NULL
+      BEGIN
+        DECLARE @CreateBackupSql nvarchar(4000);
+        SET @CreateBackupSql =
+          N'SELECT TOP 0 S.*, ' +
+          N'CAST(NULL AS datetime) AS BACKUP_DATE_UTC, ' +
+          N'CAST(NULL AS int) AS BACKUP_OLD_PL_EXAM_ID, ' +
+          N'CAST(NULL AS int) AS BACKUP_NEW_PL_EXAM_ID, ' +
+          N'CAST(NULL AS nvarchar(128)) AS BACKUP_SQL_LOGIN ' +
+          N'INTO ' + @BackupObject +
+          N' FROM ' + QUOTENAME(@SourceSchema) + N'.' + QUOTENAME('$sourceTable') + N' S ' +
+          N'CROSS JOIN (SELECT 1 AS SINGLE_ROW) AS BACKUP_SOURCE';
+        EXEC (@CreateBackupSql);
+      END;
+
+      IF OBJECTPROPERTY(OBJECT_ID(@BackupObject), 'TableHasIdentity') = 1
+      BEGIN
+        RAISERROR('The backup table has an identity column and is unsafe.', 16, 1);
+        RETURN;
+      END;
+
+      IF (
+        SELECT COUNT(*)
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = @SourceSchema AND TABLE_NAME = @BackupTable
+      ) <> (
+        SELECT COUNT(*) + 4
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = @SourceSchema AND TABLE_NAME = '$sourceTable'
+      )
+      OR NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = @SourceSchema AND TABLE_NAME = @BackupTable
+          AND COLUMN_NAME = 'BACKUP_DATE_UTC'
+      )
+      OR NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = @SourceSchema AND TABLE_NAME = @BackupTable
+          AND COLUMN_NAME = 'BACKUP_OLD_PL_EXAM_ID'
+      )
+      OR NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = @SourceSchema AND TABLE_NAME = @BackupTable
+          AND COLUMN_NAME = 'BACKUP_NEW_PL_EXAM_ID'
+      )
+      OR NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = @SourceSchema AND TABLE_NAME = @BackupTable
+          AND COLUMN_NAME = 'BACKUP_SQL_LOGIN'
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM INFORMATION_SCHEMA.COLUMNS SOURCE_COLUMN
+        WHERE SOURCE_COLUMN.TABLE_SCHEMA = @SourceSchema
+          AND SOURCE_COLUMN.TABLE_NAME = '$sourceTable'
+          AND NOT EXISTS (
+            SELECT 1
+            FROM INFORMATION_SCHEMA.COLUMNS BACKUP_COLUMN
+            WHERE BACKUP_COLUMN.TABLE_SCHEMA = SOURCE_COLUMN.TABLE_SCHEMA
+              AND BACKUP_COLUMN.TABLE_NAME = @BackupTable
+              AND BACKUP_COLUMN.COLUMN_NAME = SOURCE_COLUMN.COLUMN_NAME
+              AND BACKUP_COLUMN.ORDINAL_POSITION = SOURCE_COLUMN.ORDINAL_POSITION
+          )
+      )
+      BEGIN
+        RAISERROR('The backup table structure does not match the source table.', 16, 1);
+        RETURN;
+      END;
+
+      SELECT @SourceSchema AS BACKUP_SCHEMA, CAST(1 AS int) AS BACKUP_SCHEMA_OK;
+    ''');
+
+    int? asInt(Object? value) {
+      if (value is num) return value.toInt();
+      return int.tryParse(value?.toString() ?? '');
+    }
+
+    if (rows.length != 1 ||
+        rows.single['BACKUP_SCHEMA'] == null ||
+        asInt(rows.single['BACKUP_SCHEMA_OK']) != 1) {
+      throw StateError('Не удалось проверить структуру $backupTableName.');
+    }
+    return rows.single['BACKUP_SCHEMA'].toString();
+  }
+
+  Future<void> _backupRow({
+    required String sourceTable,
+    required String keyColumn,
+    required int keyValue,
     required int newExamId,
   }) async {
-    if (expectedOldExamId == newExamId) return;
+    final schema = (await _ensureBackupTable(sourceTable)).replaceAll(']', ']]');
+    final table = '[$schema].[MYMED_\${sourceTable}_BACKUP]';
+    final rows = await _bridge.query('''
+      INSERT INTO $table
+      SELECT
+        SOURCE_ROW.*,
+        GETUTCDATE(),
+        SOURCE_ROW.PL_EXAM_ID,
+        @newExamId,
+        SUSER_SNAME()
+      FROM $sourceTable SOURCE_ROW WITH (UPDLOCK, HOLDLOCK)
+      WHERE SOURCE_ROW.$keyColumn = @keyValue;
+
+      SELECT CAST(@@ROWCOUNT AS int) AS AFFECTED_ROWS;
+    ''', parameters: {
+      'keyValue': keyValue,
+      'newExamId': newExamId,
+    });
+    final affected = rows
+        .where((row) => row.containsKey('AFFECTED_ROWS'))
+        .toList(growable: false);
+    int? asInt(Object? value) {
+      if (value is num) return value.toInt();
+      return int.tryParse(value?.toString() ?? '');
+    }
+    if (affected.length != 1 || asInt(affected.single['AFFECTED_ROWS']) != 1) {
+      throw StateError('Не удалось создать резервную копию $sourceTable. Изменения отменены.');
+    }
+  }
+
+  /// Changes the type on the referral document and its linked planning row.
+  /// Both complete source rows are backed up and both updates share one transaction.
+  Future<void> saveExamType({
+    required int planningId,
+    required int referralId,
+    required int? expectedOldExamId,
+    required int? expectedOldPlanningExamId,
+    required int newExamId,
+  }) async {
+    if (expectedOldExamId == newExamId &&
+        expectedOldPlanningExamId == newExamId) {
+      return;
+    }
 
     var transactionAttempted = false;
     try {
-      // If the bridge loses the response after SQL Server has opened the
-      // transaction, still attempt a rollback in the catch path.
       transactionAttempted = true;
       await _bridge.beginTransaction();
-
-      final currentRows = await _bridge.query('''
-        SELECT PLANNING_ID, PL_SUBJ_ID, PL_EXAM_ID
-        FROM PLANNING WITH (UPDLOCK, HOLDLOCK)
-        WHERE PLANNING_ID = @planningId
-      ''', parameters: {'planningId': planningId});
-      if (currentRows.length != 1) {
-        throw StateError('Запись расписания не найдена или неоднозначна. Изменения не внесены.');
-      }
 
       int? asInt(Object? value) {
         if (value is num) return value.toInt();
         return int.tryParse(value?.toString() ?? '');
       }
 
-      final current = currentRows.single;
-      final actualOldExamId = asInt(current['PL_EXAM_ID']);
-      final subjectId = asInt(current['PL_SUBJ_ID']);
-      if (actualOldExamId != expectedOldExamId) {
+      final planningRows = await _bridge.query('''
+        SELECT PLANNING_ID, PL_SUBJ_ID, PATIENTS_ID, PL_EXAM_ID
+        FROM PLANNING WITH (UPDLOCK, HOLDLOCK)
+        WHERE PLANNING_ID = @planningId
+      ''', parameters: {'planningId': planningId});
+      if (planningRows.length != 1) {
+        throw StateError('Запись расписания не найдена или неоднозначна. Изменения не внесены.');
+      }
+      final planning = planningRows.single;
+      final subjectId = asInt(planning['PL_SUBJ_ID']);
+      final planningPatientId = asInt(planning['PATIENTS_ID']);
+      final actualPlanningExamId = asInt(planning['PL_EXAM_ID']);
+      if (actualPlanningExamId != expectedOldPlanningExamId) {
         throw StateError(
-          'Вид направления записи уже изменён в Медиалоге. Обнови окно и проверь запись заново.',
+          'Вид направления записи расписания изменён в Медиалоге. Обнови окно и проверь запись заново.',
         );
       }
       if (subjectId == null) {
         throw StateError('У записи не определён участник расписания. Изменение невозможно.');
+      }
+
+      final referralRows = await _bridge.query('''
+        SELECT PATDIREC_ID, PLANNING_ID, PATIENTS_ID, PL_EXAM_ID
+        FROM PATDIREC WITH (UPDLOCK, HOLDLOCK)
+        WHERE PLANNING_ID = @planningId
+      ''', parameters: {'planningId': planningId});
+      if (referralRows.length != 1) {
+        throw StateError(
+          'Для записи найдено \${referralRows.length} документов направления. '
+          'Операция допускает только один связанный документ и ничего не изменила.',
+        );
+      }
+      final referral = referralRows.single;
+      final actualReferralId = asInt(referral['PATDIREC_ID']);
+      final actualReferralExamId = asInt(referral['PL_EXAM_ID']);
+      final referralPatientId = asInt(referral['PATIENTS_ID']);
+      if (actualReferralId != referralId) {
+        throw StateError('Связанный документ направления изменился. Обнови окно и повтори проверку.');
+      }
+      if (actualReferralExamId != expectedOldExamId) {
+        throw StateError(
+          'Вид направления в документе уже изменён в Медиалоге. Обнови окно и проверь документ заново.',
+        );
+      }
+      if (planningPatientId != null &&
+          referralPatientId != null &&
+          planningPatientId != referralPatientId) {
+        throw StateError('Пациент в документе направления не совпадает с пациентом записи.');
       }
 
       final eligibleTypes = await loadAvailableExamTypes(subjectId, lockForSave: true);
@@ -162,155 +343,45 @@ class PlanningRepository {
         );
       }
 
-      // The one-row join is intentional: SQL Server otherwise may carry
-      // the PLANNING identity property into SELECT INTO. A backup must store
-      // the original PLANNING_ID as data, not demand IDENTITY_INSERT on every
-      // subsequent append.
-      final backupSchemaResult = await _bridge.query('''
-        DECLARE @PlanningSchema sysname;
-        SELECT TOP 1 @PlanningSchema = TABLE_SCHEMA
-        FROM INFORMATION_SCHEMA.TABLES
-        WHERE TABLE_NAME = 'PLANNING'
-          AND TABLE_TYPE = 'BASE TABLE'
-        ORDER BY CASE
-          WHEN TABLE_SCHEMA = SCHEMA_NAME() THEN 0
-          WHEN TABLE_SCHEMA = 'dbo' THEN 1
-          ELSE 2
-        END;
+      await _backupRow(
+        sourceTable: 'PATDIREC',
+        keyColumn: 'PATDIREC_ID',
+        keyValue: referralId,
+        newExamId: newExamId,
+      );
+      await _backupRow(
+        sourceTable: 'PLANNING',
+        keyColumn: 'PLANNING_ID',
+        keyValue: planningId,
+        newExamId: newExamId,
+      );
 
-        IF @PlanningSchema IS NULL
-        BEGIN
-          RAISERROR('Could not resolve the PLANNING table schema.', 16, 1);
-          RETURN;
-        END;
-
-        DECLARE @BackupObject nvarchar(300);
-        SET @BackupObject = QUOTENAME(@PlanningSchema) + N'.[MYMED_PLANNING_BACKUP]';
-
-        IF OBJECT_ID(@BackupObject, N'U') IS NULL
-        BEGIN
-          DECLARE @CreateBackupSql nvarchar(4000);
-          SET @CreateBackupSql =
-            N'SELECT TOP 0 P.*, ' +
-            N'CAST(NULL AS datetime) AS BACKUP_DATE_UTC, ' +
-            N'CAST(NULL AS int) AS BACKUP_OLD_PL_EXAM_ID, ' +
-            N'CAST(NULL AS int) AS BACKUP_NEW_PL_EXAM_ID, ' +
-            N'CAST(NULL AS nvarchar(128)) AS BACKUP_SQL_LOGIN ' +
-            N'INTO ' + @BackupObject +
-            N' FROM ' + QUOTENAME(@PlanningSchema) + N'.[PLANNING] P ' +
-            N'CROSS JOIN (SELECT 1 AS SINGLE_ROW) AS BACKUP_SOURCE';
-          EXEC (@CreateBackupSql);
-        END;
-
-        IF OBJECTPROPERTY(OBJECT_ID(@BackupObject), 'TableHasIdentity') = 1
-        BEGIN
-          RAISERROR(
-            'MYMED_PLANNING_BACKUP has an identity column. The backup table is unsafe; do not write to PLANNING.',
-            16,
-            1
+      final referralUpdate = await _bridge.query('''
+        UPDATE PATDIREC
+        SET PL_EXAM_ID = @newExamId
+        WHERE PATDIREC_ID = @referralId
+          AND PLANNING_ID = @planningId
+          AND (
+            PL_EXAM_ID = @oldExamId
+            OR (PL_EXAM_ID IS NULL AND @oldExamId IS NULL)
           );
-          RETURN;
-        END;
-
-        IF NOT EXISTS (
-          SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = @PlanningSchema
-            AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
-            AND COLUMN_NAME = 'BACKUP_DATE_UTC'
-        )
-        OR NOT EXISTS (
-          SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = @PlanningSchema
-            AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
-            AND COLUMN_NAME = 'BACKUP_OLD_PL_EXAM_ID'
-        )
-        OR NOT EXISTS (
-          SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = @PlanningSchema
-            AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
-            AND COLUMN_NAME = 'BACKUP_NEW_PL_EXAM_ID'
-        )
-        OR NOT EXISTS (
-          SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = @PlanningSchema
-            AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
-            AND COLUMN_NAME = 'BACKUP_SQL_LOGIN'
-        )
-        OR (
-          SELECT COUNT(*)
-          FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = @PlanningSchema
-            AND TABLE_NAME = 'MYMED_PLANNING_BACKUP'
-        ) <> (
-          SELECT COUNT(*) + 4
-          FROM INFORMATION_SCHEMA.COLUMNS
-          WHERE TABLE_SCHEMA = @PlanningSchema
-            AND TABLE_NAME = 'PLANNING'
-        )
-        OR EXISTS (
-          SELECT 1
-          FROM INFORMATION_SCHEMA.COLUMNS SOURCE_COLUMN
-          WHERE SOURCE_COLUMN.TABLE_SCHEMA = @PlanningSchema
-            AND SOURCE_COLUMN.TABLE_NAME = 'PLANNING'
-            AND NOT EXISTS (
-              SELECT 1
-              FROM INFORMATION_SCHEMA.COLUMNS BACKUP_COLUMN
-              WHERE BACKUP_COLUMN.TABLE_SCHEMA = SOURCE_COLUMN.TABLE_SCHEMA
-                AND BACKUP_COLUMN.TABLE_NAME = 'MYMED_PLANNING_BACKUP'
-                AND BACKUP_COLUMN.COLUMN_NAME = SOURCE_COLUMN.COLUMN_NAME
-                AND BACKUP_COLUMN.ORDINAL_POSITION = SOURCE_COLUMN.ORDINAL_POSITION
-            )
-        )
-        BEGIN
-          RAISERROR(
-            'MYMED_PLANNING_BACKUP has an incompatible structure. PLANNING was not changed.',
-            16,
-            1
-          );
-          RETURN;
-        END;
-
-        SELECT @PlanningSchema AS BACKUP_SCHEMA, CAST(1 AS int) AS BACKUP_SCHEMA_OK;
-      ''');
-      final backupSchema = backupSchemaResult.length == 1
-          ? backupSchemaResult.single['BACKUP_SCHEMA']?.toString()
-          : null;
-      if (backupSchema == null ||
-          backupSchema.isEmpty ||
-          asInt(backupSchemaResult.single['BACKUP_SCHEMA_OK']) != 1) {
-        throw StateError(
-          'Не удалось проверить структуру MYMED_PLANNING_BACKUP. Изменение PLANNING отменено.',
-        );
-      }
-      final quotedBackupSchema = backupSchema.replaceAll(']', ']]');
-      final quotedBackupTable =
-          '[$quotedBackupSchema].[MYMED_PLANNING_BACKUP]';
-
-      final backupResult = await _bridge.query('''
-        INSERT INTO $quotedBackupTable
-        SELECT
-          P.*,
-          GETUTCDATE(),
-          P.PL_EXAM_ID,
-          @newExamId,
-          SUSER_SNAME()
-        FROM PLANNING P WITH (UPDLOCK, HOLDLOCK)
-        WHERE P.PLANNING_ID = @planningId;
 
         SELECT CAST(@@ROWCOUNT AS int) AS AFFECTED_ROWS;
       ''', parameters: {
+        'referralId': referralId,
         'planningId': planningId,
+        'oldExamId': expectedOldExamId,
         'newExamId': newExamId,
       });
-      final backupAffectedRows = backupResult
+      final referralAffected = referralUpdate
           .where((row) => row.containsKey('AFFECTED_ROWS'))
           .toList(growable: false);
-      if (backupAffectedRows.length != 1 ||
-          asInt(backupAffectedRows.single['AFFECTED_ROWS']) != 1) {
-        throw StateError('Не удалось создать резервную копию записи. Изменение отменено.');
+      if (referralAffected.length != 1 ||
+          asInt(referralAffected.single['AFFECTED_ROWS']) != 1) {
+        throw StateError('Документ направления не был изменён. Транзакция отменена.');
       }
 
-      final updateResult = await _bridge.query('''
+      final planningUpdate = await _bridge.query('''
         UPDATE PLANNING
         SET PL_EXAM_ID = @newExamId
         WHERE PLANNING_ID = @planningId
@@ -322,29 +393,34 @@ class PlanningRepository {
         SELECT CAST(@@ROWCOUNT AS int) AS AFFECTED_ROWS;
       ''', parameters: {
         'planningId': planningId,
-        'oldExamId': expectedOldExamId,
+        'oldExamId': expectedOldPlanningExamId,
         'newExamId': newExamId,
       });
-      final updateAffectedRows = updateResult
+      final planningAffected = planningUpdate
           .where((row) => row.containsKey('AFFECTED_ROWS'))
           .toList(growable: false);
-      if (updateAffectedRows.length != 1 ||
-          asInt(updateAffectedRows.single['AFFECTED_ROWS']) != 1) {
-        throw StateError('Запись не была изменена. Резервная копия и изменение отменены.');
+      if (planningAffected.length != 1 ||
+          asInt(planningAffected.single['AFFECTED_ROWS']) != 1) {
+        throw StateError('Запись расписания не была синхронизирована. Транзакция отменена.');
       }
 
-      // Read the value back inside the same transaction. This catches
-      // unexpected trigger behavior or provider/result handling problems
-      // before the transaction is committed.
       final verificationRows = await _bridge.query('''
-        SELECT PL_EXAM_ID
-        FROM PLANNING
-        WHERE PLANNING_ID = @planningId
-      ''', parameters: {'planningId': planningId});
+        SELECT
+          P.PL_EXAM_ID AS PLANNING_EXAM_ID,
+          D.PL_EXAM_ID AS REFERRAL_EXAM_ID
+        FROM PLANNING P
+        INNER JOIN PATDIREC D ON D.PLANNING_ID = P.PLANNING_ID
+        WHERE P.PLANNING_ID = @planningId
+          AND D.PATDIREC_ID = @referralId
+      ''', parameters: {
+        'planningId': planningId,
+        'referralId': referralId,
+      });
       if (verificationRows.length != 1 ||
-          asInt(verificationRows.single['PL_EXAM_ID']) != newExamId) {
+          asInt(verificationRows.single['PLANNING_EXAM_ID']) != newExamId ||
+          asInt(verificationRows.single['REFERRAL_EXAM_ID']) != newExamId) {
         throw StateError(
-          'Проверка после обновления не подтвердила новый вид направления. Изменения отменены.',
+          'Проверка не подтвердила новый вид в документе и записи. Изменения отменены.',
         );
       }
 
