@@ -348,11 +348,16 @@ class PlanningRepository {
       }
 
       final eligibleTypes = await loadAvailableExamTypes(subjectId, lockForSave: true);
-      if (!eligibleTypes.any((item) => item.id == newExamId)) {
+      final selectedExam = eligibleTypes.where((item) => item.id == newExamId);
+      if (selectedExam.length != 1) {
         throw StateError(
           'Выбранный вид направления больше не доступен для этого участника расписания.',
         );
       }
+      // Automedi displays PATDIREC.DESCRIPTION as the document's visible
+      // description. It does not derive this text dynamically from PL_EXAM.
+      // Keep it synchronized with the selected PL_EXAM.NAME explicitly.
+      final newExamName = selectedExam.single.name;
 
       await _backupRow(
         sourceTable: 'PATDIREC',
@@ -369,7 +374,8 @@ class PlanningRepository {
 
       final referralUpdate = await _bridge.query('''
         UPDATE PATDIREC
-        SET PL_EXAM_ID = @newExamId
+        SET PL_EXAM_ID = @newExamId,
+            DESCRIPTION = @newExamName
         WHERE PATDIREC_ID = @referralId
           AND (PLANNING_ID = @planningId OR PLANNING_CR_ID = @planningId)
           AND (
@@ -383,6 +389,7 @@ class PlanningRepository {
         'planningId': planningId,
         'oldExamId': expectedOldExamId,
         'newExamId': newExamId,
+        'newExamName': newExamName,
       });
       final referralAffected = referralUpdate
           .where((row) => row.containsKey('AFFECTED_ROWS'))
@@ -418,7 +425,8 @@ class PlanningRepository {
       final verificationRows = await _bridge.query('''
         SELECT
           P.PL_EXAM_ID AS PLANNING_EXAM_ID,
-          D.PL_EXAM_ID AS REFERRAL_EXAM_ID
+          D.PL_EXAM_ID AS REFERRAL_EXAM_ID,
+          D.DESCRIPTION AS REFERRAL_DESCRIPTION
         FROM PLANNING P
         INNER JOIN PATDIREC D
           ON D.PLANNING_ID = P.PLANNING_ID
@@ -431,7 +439,8 @@ class PlanningRepository {
       });
       if (verificationRows.length != 1 ||
           asInt(verificationRows.single['PLANNING_EXAM_ID']) != newExamId ||
-          asInt(verificationRows.single['REFERRAL_EXAM_ID']) != newExamId) {
+          asInt(verificationRows.single['REFERRAL_EXAM_ID']) != newExamId ||
+          verificationRows.single['REFERRAL_DESCRIPTION']?.toString() != newExamName) {
         throw StateError(
           'Проверка не подтвердила новый вид в документе и записи. Изменения отменены.',
         );
