@@ -122,8 +122,13 @@ class PlanningRepository {
   }) async {
     if (expectedOldExamId == newExamId) return;
 
-    await _bridge.beginTransaction();
+    var transactionAttempted = false;
     try {
+      // If the bridge loses the response after SQL Server has opened the
+      // transaction, still attempt a rollback in the catch path.
+      transactionAttempted = true;
+      await _bridge.beginTransaction();
+
       final currentRows = await _bridge.query('''
         SELECT PLANNING_ID, PL_SUBJ_ID, PL_EXAM_ID
         FROM PLANNING WITH (UPDLOCK, HOLDLOCK)
@@ -305,11 +310,14 @@ class PlanningRepository {
       }
 
       await _bridge.commitTransaction();
+      transactionAttempted = false;
     } catch (_) {
-      try {
-        await _bridge.rollbackTransaction();
-      } catch (_) {
-        // Keep the original SQL or validation error.
+      if (transactionAttempted) {
+        try {
+          await _bridge.rollbackTransaction();
+        } catch (_) {
+          // Keep the original SQL or validation error.
+        }
       }
       rethrow;
     }
