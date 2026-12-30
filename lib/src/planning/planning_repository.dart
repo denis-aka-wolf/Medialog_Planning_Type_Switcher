@@ -126,7 +126,7 @@ class PlanningRepository {
     try {
       final currentRows = await _bridge.query('''
         SELECT PLANNING_ID, PL_SUBJ_ID, PL_EXAM_ID
-        FROM dbo.PLANNING WITH (UPDLOCK, HOLDLOCK)
+        FROM PLANNING WITH (UPDLOCK, HOLDLOCK)
         WHERE PLANNING_ID = @planningId
       ''', parameters: {'planningId': planningId});
       if (currentRows.length != 1) {
@@ -161,28 +161,28 @@ class PlanningRepository {
       // additional expressions prevent identity metadata from being copied,
       // allowing the original identity value to be stored as ordinary data.
       await _bridge.query('''
-        IF OBJECT_ID(N'dbo.MYMED_PLANNING_BACKUP', N'U') IS NULL
+        IF OBJECT_ID(N'MYMED_PLANNING_BACKUP', N'U') IS NULL
         BEGIN
           SELECT TOP (0)
             P.*,
-            CAST(NULL AS datetime2(7)) AS BACKUP_DATE_UTC,
+            CAST(NULL AS datetime) AS BACKUP_DATE_UTC,
             CAST(NULL AS int) AS BACKUP_OLD_PL_EXAM_ID,
             CAST(NULL AS int) AS BACKUP_NEW_PL_EXAM_ID,
             CAST(NULL AS nvarchar(128)) AS BACKUP_SQL_LOGIN
-          INTO dbo.MYMED_PLANNING_BACKUP
-          FROM dbo.PLANNING P;
+          INTO MYMED_PLANNING_BACKUP
+          FROM PLANNING P;
         END
       ''');
 
       final backupResult = await _bridge.query('''
-        INSERT INTO dbo.MYMED_PLANNING_BACKUP
+        INSERT INTO MYMED_PLANNING_BACKUP
         SELECT
           P.*,
-          SYSUTCDATETIME(),
+          GETUTCDATE(),
           P.PL_EXAM_ID,
           @newExamId,
           SUSER_SNAME()
-        FROM dbo.PLANNING P WITH (UPDLOCK, HOLDLOCK)
+        FROM PLANNING P WITH (UPDLOCK, HOLDLOCK)
         WHERE P.PLANNING_ID = @planningId;
 
         SELECT CAST(@@ROWCOUNT AS int) AS AFFECTED_ROWS;
@@ -196,7 +196,7 @@ class PlanningRepository {
       }
 
       final updateResult = await _bridge.query('''
-        UPDATE dbo.PLANNING
+        UPDATE PLANNING
         SET PL_EXAM_ID = @newExamId
         WHERE PLANNING_ID = @planningId
           AND (
