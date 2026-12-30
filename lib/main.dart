@@ -322,7 +322,9 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
     final selectedExamId = _selectedExamId;
     final bridge = _bridge;
     if (record == null || selectedExamId == null || bridge == null ||
-        _savingExamType || selectedExamId == record.selectedExamId) return;
+        _savingExamType || selectedExamId == record.selectedExamId) {
+      return;
+    }
 
     setState(() => _savingExamType = true);
     try {
