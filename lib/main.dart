@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'src/database/sql_server_bridge_client.dart';
 import 'src/database/sql_server_settings.dart';
 import 'src/launch/launch_parameters.dart';
+import 'src/planning/planning_models.dart';
+import 'src/planning/planning_repository.dart';
 
 void main(List<String> arguments) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +49,10 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
   String? _serverInfo;
   String? _connectionError;
   bool _connecting = false;
+  PlanningRecord? _planningRecord;
+  List<PlanningExamType> _availableExamTypes = const [];
+  bool _loadingPlanning = false;
+  String? _planningError;
 
   @override
   void initState() {
@@ -151,11 +157,69 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       bridge = null;
       await old?.close();
       if (mounted) setState(() => _serverInfo = info);
+      await _loadPlanningContext(_bridge!);
     } catch (error) {
       await bridge?.close();
       if (mounted) setState(() => _connectionError = error.toString());
     } finally {
       if (mounted) setState(() => _connecting = false);
+    }
+  }
+
+  Future<void> _loadPlanningContext(SqlServerBridgeClient bridge) async {
+    final rawPlanningId = widget.parameters.planningId;
+    if (rawPlanningId == null || rawPlanningId.trim().isEmpty) {
+      if (mounted) setState(() {
+        _planningRecord = null;
+        _availableExamTypes = const [];
+        _planningError = 'Медиалог не передал AF_CURRENT_PLANNING. Запись для просмотра не определена.';
+      });
+      return;
+    }
+    final planningId = int.tryParse(rawPlanningId.trim());
+    if (planningId == null || planningId <= 0) {
+      if (mounted) setState(() => _planningError =
+          'Некорректный идентификатор записи AF_CURRENT_PLANNING: $rawPlanningId');
+      return;
+    }
+    final rawPatientId = widget.parameters.patientId;
+    final patientId = rawPatientId == null || rawPatientId.trim().isEmpty
+        ? null : int.tryParse(rawPatientId.trim());
+    if (rawPatientId != null && rawPatientId.trim().isNotEmpty && patientId == null) {
+      if (mounted) setState(() => _planningError =
+          'Некорректный идентификатор пациента AF_CURRENT_PLANNING_PATIENT: $rawPatientId');
+      return;
+    }
+
+    if (mounted) setState(() {
+      _loadingPlanning = true;
+      _planningError = null;
+      _planningRecord = null;
+      _availableExamTypes = const [];
+    });
+    try {
+      final repository = PlanningRepository(bridge);
+      final record = await repository.loadRecord(
+        planningId: planningId,
+        expectedPatientId: patientId,
+      );
+      if (record == null) {
+        throw StateError(
+          'Запись PLANNING_ID=$planningId не найдена или не соответствует пациенту '
+          '${patientId ?? 'из параметров запуска'}.',
+        );
+      }
+      final types = record.subjectId == null
+          ? const <PlanningExamType>[]
+          : await repository.loadAvailableExamTypes(record.subjectId!);
+      if (mounted) setState(() {
+        _planningRecord = record;
+        _availableExamTypes = types;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _planningError = error.toString());
+    } finally {
+      if (mounted) setState(() => _loadingPlanning = false);
     }
   }
 
@@ -219,48 +283,12 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                   if (_serverInfo != null) _StatusCard(title: 'Подключение установлено', content: _serverInfo!, icon: Icons.check_circle_outline, color: const Color(0xFF24764D)),
                   if (_connectionError != null) _StatusCard(title: 'Ошибка подключения', content: _connectionError!, icon: Icons.error_outline, color: const Color(0xFFB42318)),
                   Expanded(
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(22),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            const Expanded(child: Text('Все параметры командной строки', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-                            Text('${parameters.items.length}', style: const TextStyle(color: Color(0xFF687586))),
-                          ]),
-                          const SizedBox(height: 6),
-                          const Text('Порядок, повторяющиеся ключи и исходное содержимое аргументов сохраняются.', style: TextStyle(color: Color(0xFF687586), fontSize: 12)),
-                          const SizedBox(height: 18),
-                          Expanded(
-                            child: parameters.items.isEmpty
-                              ? const Center(child: Text('Приложение запущено без аргументов.', style: TextStyle(color: Color(0xFF687586))))
-                              : ListView.builder(
-                                  itemCount: parameters.items.length,
-                                  itemBuilder: (context, index) {
-                                    final item = parameters.items[index];
-                                    final active = item.isPlanningParameter;
-                                    return Container(
-                                      margin: const EdgeInsets.only(bottom: 7),
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                      decoration: BoxDecoration(
-                                        color: active ? const Color(0xFFE8F6EE) : const Color(0xFFF6F8FA),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: active ? const Color(0xFFB8E2C8) : const Color(0xFFE5EAF0)),
-                                      ),
-                                      child: Row(children: [
-                                        SizedBox(width: 32, child: Text('${index + 1}.', style: const TextStyle(color: Color(0xFF8793A1), fontFamily: 'Consolas', fontSize: 12))),
-                                        Expanded(child: SelectableText(item.raw, style: TextStyle(
-                                          color: active ? const Color(0xFF176B43) : const Color(0xFF263445),
-                                          fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-                                          fontFamily: 'Consolas', fontSize: 13,
-                                        ))),
-                                        if (active) const Icon(Icons.check_circle, size: 16, color: Color(0xFF26845B)),
-                                      ]),
-                                    );
-                                  },
-                                ),
-                          ),
-                        ]),
-                      ),
+                    child: _PlanningDetailsPanel(
+                      record: _planningRecord,
+                      examTypes: _availableExamTypes,
+                      loading: _loadingPlanning,
+                      error: _planningError,
+                      launchParameters: parameters,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -271,6 +299,245 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PlanningDetailsPanel extends StatelessWidget {
+  const _PlanningDetailsPanel({
+    required this.record,
+    required this.examTypes,
+    required this.loading,
+    required this.error,
+    required this.launchParameters,
+  });
+
+  final PlanningRecord? record;
+  final List<PlanningExamType> examTypes;
+  final bool loading;
+  final String? error;
+  final LaunchParameters launchParameters;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading && record == null) {
+      return const Card(
+        child: Center(child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 14),
+            Text('Загружаем запись, пациента и доступные виды направления...'),
+          ]),
+        )),
+      );
+    }
+    if (record == null) {
+      return Card(
+        child: Center(child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.event_note_outlined, size: 42, color: Color(0xFF8793A1)),
+            const SizedBox(height: 12),
+            const Text('Контекст записи на приём', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text(error ?? 'Ожидание параметров запуска Медиалога.', textAlign: TextAlign.center),
+            const SizedBox(height: 18),
+            const Text('Параметры запуска', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            SelectableText(launchParameters.items.map((item) => item.raw).join('\n')),
+          ]),
+        )),
+      );
+    }
+
+    final currentTypeIsAvailable = examTypes.any((item) => item.id == record!.selectedExamId);
+    return Card(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              const Expanded(child: Text('Запись на приём', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+              Text('№ ${record!.id}', style: const TextStyle(color: Color(0xFF687586), fontFamily: 'Consolas')),
+            ]),
+            const SizedBox(height: 16),
+            _PlanningSection(
+              title: 'Пациент',
+              icon: Icons.person_outline,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(record!.patientName, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text('Идентификатор пациента: ${record!.patientId ?? 'не указан'}',
+                  style: const TextStyle(color: Color(0xFF687586))),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            _PlanningSection(
+              title: 'Дата и параметры посещения',
+              icon: Icons.calendar_month_outlined,
+              child: Wrap(
+                spacing: 26,
+                runSpacing: 16,
+                children: [
+                  _PlanningValue(label: 'Дата посещения', value: formatPlanningDate(record!.visitDate)),
+                  _PlanningValue(label: 'Время', value: formatPlanningTime(record!.visitTime)),
+                  _PlanningValue(label: 'Длительность', value: record!.durationText.isNotEmpty
+                      ? record!.durationText
+                      : (record!.duration == null ? 'Не указана' : '${record!.duration} мин.')),
+                  _PlanningValue(label: 'Участник расписания', value: record!.subjectName.isEmpty
+                      ? 'ID ${record!.subjectId ?? 'не указан'}' : record!.subjectName),
+                  _PlanningValue(label: 'Прибытие пациента', value: record!.patientArrived == null
+                      ? 'Не указано' : (record!.patientArrived! ? 'Отмечено' : 'Не отмечено')),
+                  _PlanningValue(label: 'Статус записи', value: record!.cancelled == true ? 'Отменена' : 'Активна'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            _PlanningSection(
+              title: 'Информация о записи',
+              icon: Icons.description_outlined,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _PlanningTextField(label: 'Назначение / мотив', value: record!.reason),
+                _PlanningTextField(label: 'Комментарий', value: record!.comment),
+                _PlanningTextField(label: 'Создана', value: record!.createdAt?.toString() ?? ''),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            _PlanningSection(
+              title: 'Вид направления',
+              icon: Icons.medical_services_outlined,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF3FC),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: const Color(0xFFB8D3EC)),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Сейчас выбран', style: TextStyle(color: Color(0xFF526B83), fontSize: 12)),
+                    const SizedBox(height: 4),
+                    Text(record!.selectedExamName.isEmpty
+                        ? 'Вид направления не назначен'
+                        : record!.selectedExamName,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    if (record!.selectedExamId != null)
+                      Text('PL_EXAM_ID: ${record!.selectedExamId}',
+                        style: const TextStyle(color: Color(0xFF526B83), fontSize: 12)),
+                  ]),
+                ),
+                const SizedBox(height: 16),
+                Row(children: [
+                  const Expanded(child: Text('Доступные для этого расписания', style: TextStyle(fontWeight: FontWeight.w700))),
+                  Text('${examTypes.length}', style: const TextStyle(color: Color(0xFF687586))),
+                ]),
+                const SizedBox(height: 8),
+                if (examTypes.isEmpty)
+                  const Text('Для участника расписания не найдено доступных видов направления.',
+                    style: TextStyle(color: Color(0xFF687586)))
+                else
+                  ...examTypes.map((type) {
+                    final selected = type.id == record!.selectedExamId;
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      decoration: BoxDecoration(
+                        color: selected ? const Color(0xFFE8F6EE) : const Color(0xFFF6F8FA),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: selected
+                            ? const Color(0xFFB8E2C8) : const Color(0xFFE5EAF0)),
+                      ),
+                      child: ListTile(
+                        dense: true,
+                        leading: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                          color: selected ? const Color(0xFF26845B) : const Color(0xFF8793A1)),
+                        title: Text(type.name, style: TextStyle(
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                        subtitle: Text('ID: ${type.id}${type.duration.isEmpty ? '' : ' · Длительность: ${type.duration}'}'),
+                        trailing: selected
+                            ? const Text('Выбрано', style: TextStyle(
+                                color: Color(0xFF176B43), fontWeight: FontWeight.w700))
+                            : null,
+                      ),
+                    );
+                  }),
+                if (record!.selectedExamId != null && !currentTypeIsAvailable)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Текущий вид направления не входит в список доступных для этого участника. Он показан отдельно, без изменения записи.',
+                      style: TextStyle(color: Color(0xFF9A6700), fontSize: 12)),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 8),
+            const Text('На этом этапе данные отображаются в режиме чтения. Запись в базе данных не изменяется.',
+              style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlanningSection extends StatelessWidget {
+  const _PlanningSection({required this.title, required this.icon, required this.child});
+  final String title;
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      border: Border.all(color: const Color(0xFFE5EAF0)),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Icon(icon, size: 18, color: const Color(0xFF1769AA)),
+        const SizedBox(width: 8),
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      ]),
+      const SizedBox(height: 12),
+      child,
+    ]),
+  );
+}
+
+class _PlanningValue extends StatelessWidget {
+  const _PlanningValue({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 190,
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(color: Color(0xFF687586), fontSize: 11)),
+      const SizedBox(height: 3),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+    ]),
+  );
+}
+
+class _PlanningTextField extends StatelessWidget {
+  const _PlanningTextField({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    if (value.trim().isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(color: Color(0xFF687586), fontSize: 11)),
+        const SizedBox(height: 3),
+        SelectableText(value),
+      ]),
     );
   }
 }
