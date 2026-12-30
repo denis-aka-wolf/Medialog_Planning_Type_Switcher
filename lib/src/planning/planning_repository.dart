@@ -270,17 +270,23 @@ class PlanningRepository {
           RETURN;
         END;
 
-        SELECT CAST(1 AS int) AS BACKUP_SCHEMA_OK;
+        SELECT @PlanningSchema AS BACKUP_SCHEMA, CAST(1 AS int) AS BACKUP_SCHEMA_OK;
       ''');
-      if (backupSchemaResult.length != 1 ||
+      final backupSchema = backupSchemaResult.length == 1
+          ? backupSchemaResult.single['BACKUP_SCHEMA']?.toString()
+          : null;
+      if (backupSchema == null ||
+          backupSchema.isEmpty ||
           asInt(backupSchemaResult.single['BACKUP_SCHEMA_OK']) != 1) {
         throw StateError(
           'Не удалось проверить структуру MYMED_PLANNING_BACKUP. Изменение PLANNING отменено.',
         );
       }
+      final quotedBackupTable =
+          '[\${backupSchema.replaceAll(']', ']]')}].[MYMED_PLANNING_BACKUP]';
 
       final backupResult = await _bridge.query('''
-        INSERT INTO MYMED_PLANNING_BACKUP
+        INSERT INTO $quotedBackupTable
         SELECT
           P.*,
           GETUTCDATE(),
