@@ -89,7 +89,9 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
           allowLegacyTds42: decoded['allowLegacyTds42'] == true,
         );
         await bridge.close();
-        if (settings.host.isNotEmpty && settings.database.isNotEmpty) {
+        final credentialsReady = settings.authentication != SqlServerAuthentication.sqlServer ||
+            (settings.username.isNotEmpty && protected is String && protected.isNotEmpty);
+        if (settings.host.isNotEmpty && settings.database.isNotEmpty && credentialsReady) {
           await _connect(settings);
         }
       } finally {
