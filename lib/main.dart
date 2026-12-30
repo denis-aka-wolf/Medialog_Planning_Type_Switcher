@@ -481,37 +481,49 @@ class _PlanningDetailsPanel extends StatelessWidget {
               Text('№ ${record!.id}', style: const TextStyle(color: Color(0xFF687586), fontFamily: 'Consolas')),
             ]),
             const SizedBox(height: 16),
-            _PlanningSection(
-              title: 'Пациент',
-              icon: Icons.person_outline,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(record!.patientName, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text('Идентификатор пациента: ${record!.patientId ?? 'не указан'}',
-                  style: const TextStyle(color: Color(0xFF687586))),
-              ]),
-            ),
-            const SizedBox(height: 12),
-            _PlanningSection(
-              title: 'Дата и параметры посещения',
-              icon: Icons.calendar_month_outlined,
-              child: Wrap(
-                spacing: 26,
-                runSpacing: 16,
-                children: [
-                  _PlanningValue(label: 'Дата посещения', value: formatPlanningDate(record!.visitDate)),
-                  _PlanningValue(label: 'Время', value: formatPlanningTime(record!.visitTime)),
-                  _PlanningValue(label: 'Длительность', value: record!.durationText.isNotEmpty
-                      ? record!.durationText
-                      : (record!.duration == null ? 'Не указана' : '${record!.duration} мин.')),
-                  _PlanningValue(label: 'Участник расписания', value: record!.subjectName.isEmpty
-                      ? 'ID ${record!.subjectId ?? 'не указан'}' : record!.subjectName),
-                  _PlanningValue(label: 'Прибытие пациента', value: record!.patientArrived == null
-                      ? 'Не указано' : (record!.patientArrived! ? 'Отмечено' : 'Не отмечено')),
-                  _PlanningValue(label: 'Статус записи', value: record!.cancelled == null
-                      ? 'Не указан' : (record!.cancelled! ? 'Отменена' : 'Активна')),
-                ],
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: _PlanningSection(
+                    title: 'Пациент',
+                    icon: Icons.person_outline,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(record!.patientName, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 8),
+                      _PlanningTextField(label: 'ЭМК', value: record!.patientId?.toString() ?? 'не указан'),
+                      _PlanningTextField(label: 'Дата рождения', value: formatPlanningDate(record!.patientBirthDate)),
+                      _PlanningTextField(label: 'Телефон', value: record!.patientPhone.isEmpty ? 'Не указан' : record!.patientPhone),
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 7,
+                  child: _PlanningSection(
+                    title: 'Дата и параметры посещения',
+                    icon: Icons.calendar_month_outlined,
+                    child: Wrap(
+                      spacing: 18,
+                      runSpacing: 16,
+                      children: [
+                        _PlanningValue(label: 'Дата посещения', value: formatPlanningDate(record!.visitDate)),
+                        _PlanningValue(label: 'Время', value: formatPlanningTime(record!.visitTime)),
+                        _PlanningValue(label: 'Длительность', value: record!.durationText.isNotEmpty
+                            ? record!.durationText
+                            : (record!.duration == null ? 'Не указана' : '${record!.duration} мин.')),
+                        _PlanningValue(label: 'Участник расписания', value: record!.subjectName.isEmpty
+                            ? 'ID ${record!.subjectId ?? 'не указан'}' : record!.subjectName),
+                        _PlanningValue(label: 'Прибытие пациента', value: record!.patientArrived == null
+                            ? 'Не указано' : (record!.patientArrived! ? 'Отмечено' : 'Не отмечено')),
+                        _PlanningValue(label: 'Статус записи', value: record!.cancelled == null
+                            ? 'Не указан' : (record!.cancelled! ? 'Отменена' : 'Активна')),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             _PlanningSection(
