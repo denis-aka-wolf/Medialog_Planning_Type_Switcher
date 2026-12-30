@@ -306,12 +306,14 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                       Padding(
                         padding: const EdgeInsets.only(right: 12),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          const Text('Пользователь Медиалога', style: TextStyle(color: Color(0xFF687586), fontSize: 11)),
-                          Text(_medialogUserName ?? parameters.medialogUser!,
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
-                          if (_medialogUserName != null)
-                            Text(parameters.medialogUser!,
-                              style: const TextStyle(color: Color(0xFF687586), fontSize: 11)),
+                          Text(
+                            _medialogUserName ?? 'Имя пользователя не определено',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            parameters.medialogUser!,
+                            style: const TextStyle(color: Color(0xFF687586), fontSize: 11),
+                          ),
                         ]),
                       ),
                     if (_serverInfo != null)
