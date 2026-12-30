@@ -328,7 +328,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                   if (_connecting) const LinearProgressIndicator(),
                   if (_serverInfo != null && parameters.showDatabaseConnection)
                     _StatusCard(title: 'Подключение установлено', content: _serverInfo!, icon: Icons.check_circle_outline, color: const Color(0xFF24764D)),
-                  if (_connectionError != null) _StatusCard(title: 'Ошибка подключения', content: _connectionError!, icon: Icons.error_outline, color: const Color(0xFFB42318)),
+                  if (_connectionError != null && parameters.showDatabaseConnection) _StatusCard(title: 'Ошибка подключения', content: _connectionError!, icon: Icons.error_outline, color: const Color(0xFFB42318)),
                   Expanded(
                     child: _PlanningDetailsPanel(
                       record: _planningRecord,
@@ -534,7 +534,7 @@ class _PlanningDetailsPanel extends StatelessWidget {
               style: TextStyle(color: Color(0xFF7B8794), fontSize: 11)),
             const SizedBox(height: 8),
             if (launchParameters.showLaunchParameters)
-            ExpansionTile(
+              ExpansionTile(
               tilePadding: EdgeInsets.zero,
               title: const Text('Параметры запуска Медиалога'),
               subtitle: Text('${launchParameters.items.length} параметров'),
