@@ -284,7 +284,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1160),
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
