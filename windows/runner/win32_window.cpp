@@ -134,10 +134,23 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
+  const int window_width = Scale(size.width, scale_factor);
+  const int window_height = Scale(size.height, scale_factor);
+  MONITORINFO monitor_info{};
+  monitor_info.cbSize = sizeof(MONITORINFO);
+  int window_x = Scale(origin.x, scale_factor);
+  int window_y = Scale(origin.y, scale_factor);
+  if (GetMonitorInfo(monitor, &monitor_info)) {
+    const RECT work_area = monitor_info.rcWork;
+    window_x = work_area.left +
+        ((work_area.right - work_area.left) - window_width) / 2;
+    window_y = work_area.top +
+        ((work_area.bottom - work_area.top) - window_height) / 2;
+  }
+
   HWND window = CreateWindow(
       window_class, title.c_str(), WS_POPUP,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+      window_x, window_y, window_width, window_height,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
