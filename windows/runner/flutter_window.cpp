@@ -40,7 +40,7 @@ bool FlutterWindow::OnCreate() {
         }
         if (call.method_name() == "startDragging") {
           ReleaseCapture();
-          SendMessage(GetHandle(), WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          PostMessage(GetHandle(), WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0);
           result->Success(flutter::EncodableValue());
           return;
         }
