@@ -15,6 +15,7 @@ class _FakeBridge implements SqlServerBridge {
     this.referralCount = 1,
     this.failBegin = false,
     this.failReferralBackup = false,
+    this.failPlanningBackup = false,
   });
 
   final int? currentPlanningExamId;
@@ -28,6 +29,7 @@ class _FakeBridge implements SqlServerBridge {
   final int referralCount;
   final bool failBegin;
   final bool failReferralBackup;
+  final bool failPlanningBackup;
   final List<String> statements = [];
   bool transactionOpen = false;
   bool committed = false;
@@ -96,6 +98,7 @@ class _FakeBridge implements SqlServerBridge {
       return [{'AFFECTED_ROWS': backupRows}];
     }
     if (sql.contains('INSERT INTO') && sql.contains('MYMED_PLANNING_BACKUP')) {
+      if (failPlanningBackup) throw StateError('planning backup failed');
       return [{'AFFECTED_ROWS': backupRows}];
     }
     if (sql.contains('UPDATE PATDIREC')) {
@@ -179,6 +182,14 @@ void main() {
       expect(bridge.statements.any((sql) => sql.contains('UPDATE PLANNING')), isFalse);
     });
 
+    test('rolls back if the second backup cannot be created', () async {
+      final bridge = _FakeBridge(failPlanningBackup: true);
+      await expectLater(save(bridge), throwsStateError);
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.statements.any((sql) => sql.contains('UPDATE PATDIREC')), isFalse);
+      expect(bridge.statements.any((sql) => sql.contains('UPDATE PLANNING')), isFalse);
+    });
+
     test('rolls back if the planning row changed since the window was loaded', () async {
       final bridge = _FakeBridge(currentPlanningExamId: 11);
       await expectLater(save(bridge), throwsStateError);
@@ -207,8 +218,15 @@ void main() {
       expect(bridge.committed, isFalse);
     });
 
+    test('rolls back if the planning update does not affect exactly one row', () async {
+      final bridge = _FakeBridge(planningUpdatedRows: 0);
+      await expectLater(save(bridge), throwsStateError);
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.committed, isFalse);
+    });
+
     test('rolls back if read-back does not confirm both new IDs', () async {
-      final bridge = _FakeBridge(verifiedReferralExamId: 10);
+      final bridge = _FakeBridge(verifiedPlanningExamId: 10);
       await expectLater(save(bridge), throwsStateError);
       expect(bridge.rolledBack, isTrue);
       expect(bridge.committed, isFalse);
