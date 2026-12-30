@@ -168,6 +168,22 @@ void main() {
       expect(bridge.statements.any((sql) => sql.contains('INSERT INTO MYMED_PLANNING_BACKUP')), isFalse);
     });
 
+    test('rolls back if the update affects anything other than one row', () async {
+      final bridge = _FakeBridge(updatedRows: 0);
+
+      await expectLater(
+        PlanningRepository(bridge).saveExamType(
+          planningId: 123,
+          expectedOldExamId: 10,
+          newExamId: 20,
+        ),
+        throwsStateError,
+      );
+
+      expect(bridge.rolledBack, isTrue);
+      expect(bridge.committed, isFalse);
+    });
+
     test('rolls back if read-back does not confirm the requested exam type', () async {
       final bridge = _FakeBridge(verifiedExamId: 10);
 
