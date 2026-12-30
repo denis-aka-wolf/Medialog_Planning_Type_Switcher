@@ -432,7 +432,6 @@ class PlanningRepository {
             THEN 1 ELSE 0
           END
             AS REFERRAL_DESCRIPTION_MATCH,
-          CAST(NULL AS varchar(max)) AS REFERRAL_DESCRIPTION_HEX
         FROM PLANNING P
         INNER JOIN PATDIREC D
           ON D.PLANNING_ID = P.PLANNING_ID
@@ -451,8 +450,6 @@ class PlanningRepository {
       final verifiedReferralExamId = asInt(verified['REFERRAL_EXAM_ID']);
       final descriptionMatches =
           asInt(verified['REFERRAL_DESCRIPTION_MATCH']) == 1;
-      final descriptionHex =
-          verified['REFERRAL_DESCRIPTION_HEX']?.toString() ?? 'NULL';
       if (verificationRows.length != 1 ||
           verifiedPlanningExamId != newExamId ||
           verifiedReferralExamId != newExamId ||
@@ -466,7 +463,6 @@ class PlanningRepository {
           'PLANNING.PL_EXAM_ID=$verifiedPlanningExamId, '
           'PATDIREC.PL_EXAM_ID=$verifiedReferralExamId, '
           'PATDIREC.DESCRIPTION совпадает на стороне SQL Server=$descriptionMatches, '
-          'PATDIREC.DESCRIPTION HEX=$descriptionHex. '
           'Транзакция отменена.',
         );
       }
