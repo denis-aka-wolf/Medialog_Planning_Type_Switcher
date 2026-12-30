@@ -166,7 +166,7 @@ class PlanningRepository {
       // the PLANNING identity property into SELECT INTO. A backup must store
       // the original PLANNING_ID as data, not demand IDENTITY_INSERT on every
       // subsequent append.
-      await _bridge.query('''
+      final backupSchemaResult = await _bridge.query('''
         IF OBJECT_ID(N'MYMED_PLANNING_BACKUP', N'U') IS NULL
         BEGIN
           SELECT TOP (0)
@@ -251,7 +251,15 @@ class PlanningRepository {
           );
           RETURN;
         END;
+
+        SELECT CAST(1 AS int) AS BACKUP_SCHEMA_OK;
       ''');
+      if (backupSchemaResult.length != 1 ||
+          asInt(backupSchemaResult.single['BACKUP_SCHEMA_OK']) != 1) {
+        throw StateError(
+          'Не удалось проверить структуру MYMED_PLANNING_BACKUP. Изменение PLANNING отменено.',
+        );
+      }
 
       final backupResult = await _bridge.query('''
         INSERT INTO MYMED_PLANNING_BACKUP
