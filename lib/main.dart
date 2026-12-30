@@ -372,7 +372,7 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                     Container(
                       width: 44, height: 44,
                       decoration: BoxDecoration(color: const Color(0xFFE5F0FA), borderRadius: BorderRadius.circular(12)),
-                      child: const Icon(Icons.swap_horiz_rounded, color: Color(0xFF1769AA), size: 26),
+                      child: const _AppBrandMark(),
                     ),
                     const SizedBox(width: 14),
                     const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -456,6 +456,77 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
       ),
     );
   }
+}
+
+
+class _AppBrandMark extends StatelessWidget {
+  const _AppBrandMark();
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(12),
+    child: const CustomPaint(
+      size: Size(44, 44),
+      painter: _AppBrandMarkPainter(),
+    ),
+  );
+}
+
+class _AppBrandMarkPainter extends CustomPainter {
+  const _AppBrandMarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width / 256;
+    canvas.save();
+    canvas.scale(scale);
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, 256, 256),
+      Paint()..color = const Color(0xFF0645D8),
+    );
+    final paint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final upper = Path()
+      ..moveTo(48, 132)
+      ..cubicTo(48, 88, 82, 56, 132, 56)
+      ..lineTo(156, 56)
+      ..lineTo(156, 36)
+      ..cubicTo(156, 29, 164, 25, 170, 30)
+      ..lineTo(211, 65)
+      ..cubicTo(216, 69, 216, 76, 211, 80)
+      ..lineTo(170, 114)
+      ..cubicTo(164, 119, 156, 115, 156, 108)
+      ..lineTo(156, 92)
+      ..lineTo(132, 92)
+      ..cubicTo(105, 92, 88, 106, 80, 128)
+      ..cubicTo(77, 137, 68, 139, 62, 133)
+      ..close();
+    final lower = Path()
+      ..moveTo(208, 124)
+      ..cubicTo(208, 168, 174, 200, 124, 200)
+      ..lineTo(100, 200)
+      ..lineTo(100, 220)
+      ..cubicTo(100, 227, 92, 231, 86, 226)
+      ..lineTo(45, 191)
+      ..cubicTo(40, 187, 40, 180, 45, 176)
+      ..lineTo(86, 142)
+      ..cubicTo(92, 137, 100, 141, 100, 148)
+      ..lineTo(100, 164)
+      ..lineTo(124, 164)
+      ..cubicTo(151, 164, 168, 150, 176, 128)
+      ..cubicTo(179, 119, 188, 117, 194, 123)
+      ..close();
+    canvas.drawPath(upper, paint);
+    canvas.drawPath(lower, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _AppBrandMarkPainter oldDelegate) => false;
 }
 
 class _PlanningDetailsPanel extends StatelessWidget {

@@ -112,6 +112,74 @@ if (Test-Path $WindowsBuild) {
     Remove-Item -LiteralPath $WindowsBuild -Recurse -Force
 }
 
+
+Write-Host ""
+Write-Host "==> Generate Windows application icon"
+Add-Type -AssemblyName System.Drawing
+$IconDirectory = Join-Path $RepoRoot "windows\\runner\\resources"
+New-Item -ItemType Directory -Path $IconDirectory -Force | Out-Null
+$IconPng = Join-Path $env:TEMP "mymed-app-icon.png"
+$Bitmap = New-Object System.Drawing.Bitmap 256, 256
+$Graphics = [System.Drawing.Graphics]::FromImage($Bitmap)
+$Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+$Graphics.Clear([System.Drawing.Color]::FromArgb(6, 69, 216))
+$White = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+$Upper = New-Object System.Drawing.Drawing2D.GraphicsPath
+$Upper.AddBezier(48,132, 48,88, 82,56, 132,56)
+$Upper.AddLine(132,56,156,56)
+$Upper.AddLine(156,56,156,36)
+$Upper.AddBezier(156,36,156,29,164,25,170,30)
+$Upper.AddLine(170,30,211,65)
+$Upper.AddBezier(211,65,216,69,216,76,211,80)
+$Upper.AddLine(211,80,170,114)
+$Upper.AddBezier(170,114,164,119,156,115,156,108)
+$Upper.AddLine(156,108,156,92)
+$Upper.AddLine(156,92,132,92)
+$Upper.AddBezier(132,92,105,92,88,106,80,128)
+$Upper.AddBezier(80,128,77,137,68,139,62,133)
+$Upper.CloseFigure()
+$Lower = New-Object System.Drawing.Drawing2D.GraphicsPath
+$Lower.AddBezier(208,124,208,168,174,200,124,200)
+$Lower.AddLine(124,200,100,200)
+$Lower.AddLine(100,200,100,220)
+$Lower.AddBezier(100,220,100,227,92,231,86,226)
+$Lower.AddLine(86,226,45,191)
+$Lower.AddBezier(45,191,40,187,40,180,45,176)
+$Lower.AddLine(45,176,86,142)
+$Lower.AddBezier(86,142,92,137,100,141,100,148)
+$Lower.AddLine(100,148,100,164)
+$Lower.AddLine(100,164,124,164)
+$Lower.AddBezier(124,164,151,164,168,150,176,128)
+$Lower.AddBezier(176,128,179,119,188,117,194,123)
+$Lower.CloseFigure()
+$Graphics.FillPath($White, $Upper)
+$Graphics.FillPath($White, $Lower)
+$Bitmap.Save($IconPng, [System.Drawing.Imaging.ImageFormat]::Png)
+$Graphics.Dispose()
+$Bitmap.Dispose()
+$PngBytes = [System.IO.File]::ReadAllBytes($IconPng)
+$IconPath = Join-Path $IconDirectory "app_icon.ico"
+$Stream = [System.IO.File]::Create($IconPath)
+$Writer = New-Object System.IO.BinaryWriter($Stream)
+$Writer.Write([UInt16]0)
+$Writer.Write([UInt16]1)
+$Writer.Write([UInt16]1)
+$Writer.Write([Byte]0)
+$Writer.Write([Byte]0)
+$Writer.Write([Byte]0)
+$Writer.Write([Byte]0)
+$Writer.Write([UInt16]1)
+$Writer.Write([UInt16]32)
+$Writer.Write([UInt32]$PngBytes.Length)
+$Writer.Write([UInt32]22)
+$Writer.Write($PngBytes)
+$Writer.Dispose()
+$Stream.Dispose()
+Remove-Item -LiteralPath $IconPng -Force
+if (-not (Test-Path -LiteralPath $IconPath) -or (Get-Item -LiteralPath $IconPath).Length -lt 1000) {
+    throw "Windows application icon generation failed."
+}
+
 Write-Host ""
 Write-Host "==> Build Windows release"
 flutter build windows --release
