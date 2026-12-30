@@ -1,6 +1,6 @@
 # Medialog Planning Type Switcher
 
-Windows desktop utility for inspecting launch parameters and working with planning types.
+Настольное приложение для Windows, предназначенное для смены вида направления пациента в Медиалоге.
 
 ## Использование
 
@@ -14,13 +14,13 @@ Windows desktop utility for inspecting launch parameters and working with planni
 
 ![Настройки тулбара для кнопки «Сменить вид приёма пациенту»](docs/Настройки%20тулбара%20для%20кнопки%20Сменить%20вид%20приема%20пациенту.PNG)
 
-## Launch parameters
+## Параметры запуска
 
-The complete launch contract, including diagnostic flags and examples, is documented in [docs/launch-parameters.md](docs/launch-parameters.md).
+Полное описание параметров запуска, диагностических флагов и примеров приведено в документе [«Параметры запуска»](docs/launch-parameters.md).
 
-The application retains every argument in its original order, including repeated keys, arguments without an equals sign, and the complete value after the first equals sign.
+Приложение сохраняет все полученные аргументы в исходном порядке, включая повторяющиеся ключи, аргументы без знака равенства и полное значение после первого знака равенства.
 
-Recognized parameters:
+Распознаваемые параметры:
 
 - `AF_CURRENT_PLANNING`
 - `AF_CURRENT_PLANNING_DATE`
@@ -28,76 +28,78 @@ Recognized parameters:
 - `ServerName`
 - `DataBase`
 - `user`
-- `SHOW_DB_CONNECTION=true` (optional) displays the successful SQL Server connection details.
-- `SHOW_LAUNCH_PARAMETERS=true` (optional) displays the complete list of arguments received from Medialog.
+- `SHOW_DB_CONNECTION=true` (необязательно) показывает сведения об установленном подключении к SQL Server.
+- `SHOW_LAUNCH_PARAMETERS=true` (необязательно) показывает полный список аргументов, полученных от Медиалога.
 
-Both diagnostic panels are hidden by default and controlled independently. The values `true`, `1`, and `yes` enable the corresponding panel (case-insensitive).
+Обе диагностические плашки по умолчанию скрыты. Каждая управляется независимо. Для включения соответствующего элемента принимаются значения `true`, `1` и `yes` без учёта регистра.
 
-The three `AF_CURRENT_PLANNING...` values are highlighted in the diagnostic view. `ServerName` and `DataBase` provide connection defaults. `user` is the Medialog application user's login. It is not a SQL Server authentication login and is never used as one.
+Три параметра `AF_CURRENT_PLANNING...` выделяются в диагностическом окне. `ServerName` и `DataBase` используются как начальные значения для подключения. Параметр `user` содержит логин пользователя приложения Медиалог. Это не логин SQL Server, и для SQL-аутентификации он не используется.
 
-Quote values that may contain spaces in the calling application's command line:
+Значения, содержащие пробелы, необходимо заключать в кавычки в командной строке вызывающего приложения:
 
 ```text
 AF_CURRENT_PLANNING=%AF_CURRENT_PLANNING% AF_CURRENT_PLANNING_DATE="%AF_CURRENT_PLANNING_DATE%" AF_CURRENT_PLANNING_PATIENT=%AF_CURRENT_PLANNING_PATIENT% ServerName="%Имя сервера БД%" DataBase="%Имя БД%" user="%Имя пользователя%"
 ```
 
-## SQL Bridge
+## Служебный SQL-мост
 
-The Flutter application starts `Medialog.SqlBridge.exe` automatically. The bridge is a self-contained Windows x64 .NET process and is shipped next to the main executable. No separate .NET Runtime installation is required on the target workstation.
+Flutter-приложение автоматически запускает `Medialog.SqlBridge.exe`. SQL-мост представляет собой автономный процесс .NET для Windows x64 и поставляется рядом с основным исполняемым файлом. Устанавливать отдельную среду выполнения .NET на рабочем компьютере не требуется.
 
-All SQL Server communication is routed through this bridge using a JSON Lines protocol over standard input/output. Diagnostic output is written to standard error. The Dart application does not use a SQL Server driver.
+Всё взаимодействие с SQL Server выполняется через этот процесс по протоколу JSON Lines с использованием стандартных потоков ввода и вывода. Диагностические сообщения направляются в поток стандартного вывода ошибок. Dart-приложение не использует собственный драйвер SQL Server.
 
-The SQL Bridge supports parameterized queries and transaction begin/commit/rollback. The application can now change the type on an existing referral document and synchronize its linked planning row in one transaction.
+SQL-мост поддерживает параметризованные запросы и управление SQL-транзакциями: начало, фиксацию и откат. Приложение меняет вид уже существующего документа направления и синхронизирует связанную с ним запись расписания в рамках одной транзакции.
 
-The planning screen now reads the launch-context appointment from `PLANNING` using `AF_CURRENT_PLANNING` and, when supplied, verifies `AF_CURRENT_PLANNING_PATIENT`. It displays the visit date/time, duration, patient identity snapshot, planning subject, reason, comments, arrival/cancellation state, and the referral document type resolved through `PATDIREC.PL_EXAM_ID`. The linked `PLANNING.PL_EXAM_ID` is shown as a consistency value.
+При открытии окна приложение загружает запись расписания из таблицы `PLANNING` по параметру `AF_CURRENT_PLANNING` и, если передан `AF_CURRENT_PLANNING_PATIENT`, дополнительно проверяет идентификатор пациента. Отображаются дата и время приёма, длительность, данные пациента, направление/специализация, причина и комментарии, отметки о прибытии и отмене, а также вид документа направления из `PATDIREC.PL_EXAM_ID`. Значение `PLANNING.PL_EXAM_ID` отображается отдельно для контроля согласованности.
 
-Available appointment/referral types are loaded from `PL_EXAM` through `PL_SUBJ_EXAM` for the appointment's `PL_SUBJ_ID`. The eligibility query applies the `PL_SUROL` / `PL_EXROL` role filter and orders results by `EXAM_ORDER`. The current type is marked separately from the available list if it is no longer eligible. On save, the application backs up the complete `PATDIREC` and `PLANNING` rows into `MYMED_PATDIREC_BACKUP` and `MYMED_PLANNING_BACKUP`, updates both `PL_EXAM_ID` values atomically, verifies both values, and closes the popup only after commit. If zero or multiple referral documents are linked to the planning row, saving is disabled.
+Доступные виды приёма и направления загружаются из `PL_EXAM` через `PL_SUBJ_EXAM` для специализации записи `PL_SUBJ_ID`. При отборе учитываются ограничения ролей `PL_SUROL` и `PL_EXROL`, а результаты сортируются по `EXAM_ORDER`. Текущий вид показывается отдельно, если он больше не входит в список доступных вариантов.
 
-The connection dialog saves connection preferences in the current Windows user's AppData profile. Server, port, database, authentication mode, username and compatibility switches are remembered. SQL passwords are protected with Windows DPAPI for the current Windows user before being written to the settings file. On application startup, saved credentials are decrypted by the SQL Bridge and an automatic connection is attempted. A small green status indicator appears when the connection is established. The detailed connection card is shown only when `SHOW_DB_CONNECTION=true` is passed at launch.
+Перед сохранением приложение создаёт полные резервные копии строк `PATDIREC` и `PLANNING` в таблицах `MYMED_PATDIREC_BACKUP` и `MYMED_PLANNING_BACKUP`, атомарно обновляет оба значения `PL_EXAM_ID`, проверяет результат чтением из базы и закрывает окно только после успешной фиксации транзакции. Если для записи расписания не найден документ направления или найдено несколько связанных документов, сохранение блокируется.
 
-The connection dialog exposes two independent compatibility controls:
+Настройки подключения сохраняются в профиле текущего пользователя Windows, в каталоге AppData. Запоминаются сервер, порт, база данных, способ аутентификации, имя пользователя и параметры совместимости. Пароли SQL Server перед записью в файл настроек шифруются средствами Windows DPAPI и привязываются к текущей учётной записи Windows. При запуске приложения SQL-мост расшифровывает сохранённые учётные данные и автоматически пробует подключиться к серверу. При успешном подключении отображается небольшой зелёный индикатор. Подробная карточка подключения показывается только при передаче параметра `SHOW_DB_CONNECTION=true`.
 
-- Managed SNI selects the alternate Windows networking implementation built into Microsoft.Data.SqlClient. It does not enable TLS 1.0/1.1.
-- Legacy TLS compatibility is disabled by default. When explicitly enabled, FreeTDS may negotiate TLS 1.0 and lowers OpenSSL's cipher security level. This retry is limited to the SSL Provider socket-reset error 10054.
-- TDS 4.2 compatibility is a separate, disabled-by-default option for SQL Server 6.x-era endpoints. TDS 4.2 sends the login packet without TLS protection and lacks modern data types. When enabled, it permits a FreeTDS retry after a SQL connection failure and adds TDS 4.2 after automatic negotiation.
-- Both options are refused when Encrypt=true or TrustServerCertificate=false. FreeTDS first negotiates the highest supported TDS 7.x protocol.
+В окне подключения доступны отдельные параметры совместимости:
 
-The FreeTDS transport lives inside the SQL Bridge process. It supports SQL Server authentication and current-process Windows integrated authentication, executes SQL commands through DB-Library, decodes integer, floating-point, decimal, date/time, GUID, text and binary results, and supports transaction begin/commit/rollback. Fallback query parameters accept scalar JSON values (string, number, boolean or null); arrays and objects are rejected rather than coerced. The Flutter application still uses only the JSON Lines bridge protocol and does not load a Dart SQL driver.
+- **Managed SNI** включает альтернативный сетевой механизм Windows, встроенный в Microsoft.Data.SqlClient. Сам по себе он не включает TLS 1.0 или TLS 1.1.
+- **Совместимость с устаревшим TLS** по умолчанию выключена. При явном включении FreeTDS может согласовать TLS 1.0, а уровень безопасности шифров OpenSSL понижается. Повторная попытка применяется только при ошибке сброса сокета SSL Provider с кодом 10054.
+- **Совместимость с TDS 4.2** является отдельным параметром, по умолчанию выключенным. Он предназначен для серверов эпохи SQL Server 6.x. TDS 4.2 передаёт пакет входа без защиты TLS и не поддерживает современные типы данных. При включении разрешается повторная попытка подключения через FreeTDS с добавлением TDS 4.2 после автоматического согласования протокола.
+- Оба устаревших режима запрещены, если включено `Encrypt=true` или установлено `TrustServerCertificate=false`. Сначала FreeTDS пытается согласовать максимально высокий поддерживаемый протокол TDS 7.x.
 
-The TLS compatibility option permits TLS 1.0 and lowers OpenSSL's cipher security level in the FreeTDS process. If the server forces session encryption, the negotiated TLS policy can also affect that encrypted session. The separate TDS 4.2 option permits a protocol whose login packet is not TLS-protected and which has fewer data types than TDS 7.x. TDS 4.2 sessions have no TLS protection. These are compatibility escape hatches, not security upgrades. Prefer updating the SQL Server TLS stack. No claim is made that every historical SQL Server release has been tested.
+Транспорт FreeTDS работает внутри процесса SQL-моста. Он поддерживает SQL-аутентификацию и интегрированную аутентификацию Windows от имени текущего процесса, выполняет команды SQL через DB-Library, декодирует целочисленные, вещественные, десятичные, дата-временные, GUID, текстовые и двоичные результаты, а также поддерживает начало, фиксацию и откат транзакций. Параметры запросов при резервном способе выполнения могут быть скалярными значениями JSON: строками, числами, логическими значениями или `null`. Массивы и объекты не преобразуются автоматически и отклоняются. Flutter-приложение взаимодействует только с JSON Lines-интерфейсом SQL-моста и не загружает Dart-драйвер SQL Server.
 
-The build script downloads a pinned x64 FreeTDS DB-Library, verifies the binary's Git object id, includes the exact LGPL license text from the pinned FreeTDS 1.5.16 release, then load-tests the native library from the published bridge before assembling the release. The native DLL, corresponding FreeTDS source replacement file, OpenSSL license, FreeTDS license and third-party notices are included under the release's `native` directory.
+Режим совместимости с TLS разрешает TLS 1.0 и понижает уровень безопасности шифров OpenSSL в процессе FreeTDS. Если сервер принудительно требует шифрование сеанса, выбранная политика TLS также может влиять на такое соединение. Отдельный режим TDS 4.2 допускает протокол, в котором пакет входа не защищён TLS и доступно меньше типов данных, чем в TDS 7.x. Сеансы TDS 4.2 не имеют TLS-защиты. Это обходные режимы совместимости, а не повышение безопасности. Предпочтительный способ решения проблем совместимости заключается в обновлении TLS-компонентов SQL Server. Поддержка всех исторических выпусков SQL Server не заявляется.
 
-## Build requirements
+Сценарий сборки загружает закреплённую версию FreeTDS DB-Library для x64, проверяет идентификатор Git-объекта бинарного файла, включает точный текст лицензии LGPL из выпуска FreeTDS 1.5.16 и проверяет загрузку нативной библиотеки из опубликованного SQL-моста до формирования дистрибутива. В каталог `native` готового выпуска включаются DLL, соответствующий файл замены исходного кода FreeTDS, лицензия OpenSSL, лицензия FreeTDS и уведомления о сторонних компонентах.
 
-- Flutter SDK with Windows desktop support
-- Visual Studio with the Desktop development with C++ workload
-- .NET 10 SDK (used at build time only)
-- Internet access for the first release build. No external archive extractor is required.
+## Требования для сборки
 
-Build the release:
+- Flutter SDK с поддержкой настольных приложений Windows.
+- Visual Studio с рабочей нагрузкой «Разработка классических приложений на C++».
+- .NET 10 SDK (требуется только во время сборки).
+- Доступ к Интернету при первой сборке выпуска. Отдельный архиватор не требуется.
+
+Сборка выпуска выполняется командой:
 
 ```powershell
 .\\scripts\\build_release.ps1
 ```
 
-The script publishes the self-contained SQL Bridge, analyzes and builds the Flutter application, and assembles the complete release in:
+Сценарий публикует автономный SQL-мост, выполняет анализ и сборку Flutter-приложения, а затем формирует полный дистрибутив в каталоге:
 
 ```text
-out\\Medialog_Planning_Type_Switcher_v<version>
+out\\Medialog_Planning_Type_Switcher_v<версия>
 ```
 
-Only after all build and artifact checks succeed does the script increment the version in `pubspec.yaml`, commit that version change, and push it.
+Версия в `pubspec.yaml` увеличивается, коммитится и отправляется в репозиторий только после успешного завершения всех этапов сборки и проверки файлов дистрибутива.
 
-## Development
+## Разработка
 
-Generate the Windows runner once if it is absent:
+Если каталог Windows runner отсутствует, создайте его один раз:
 
 ```powershell
 flutter create --platforms=windows --project-name planning_type_switcher .
 ```
 
-Resolve dependencies and run:
+Затем установите зависимости и запустите приложение:
 
 ```powershell
 flutter pub get
@@ -106,4 +108,4 @@ flutter run -d windows -- AF_CURRENT_PLANNING=1381930 AF_CURRENT_PLANNING_DATE=1
 
 ## Безопасность изменения записи
 
-Порядок резервирования и изменения вида направления описан в [документе безопасности записи](docs/database-write-safety.md).
+Порядок резервного копирования и изменения вида направления описан в [документе «Безопасность изменения записи»](docs/database-write-safety.md).
