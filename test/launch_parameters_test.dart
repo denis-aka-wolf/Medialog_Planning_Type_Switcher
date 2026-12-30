@@ -49,5 +49,47 @@ void main() {
 
       expect(parsed.items.every((item) => item.isPlanningParameter), isTrue);
     });
+
+    test('hides both diagnostic panels when display flags are absent', () {
+      final parsed = LaunchParameters.parse([
+        'AF_CURRENT_PLANNING=123',
+      ]);
+
+      expect(parsed.showDatabaseConnection, isFalse);
+      expect(parsed.showLaunchParameters, isFalse);
+    });
+
+    test('enables each diagnostic panel independently', () {
+      final databaseOnly = LaunchParameters.parse([
+        'SHOW_DB_CONNECTION=true',
+      ]);
+      final parametersOnly = LaunchParameters.parse([
+        'SHOW_LAUNCH_PARAMETERS=true',
+      ]);
+
+      expect(databaseOnly.showDatabaseConnection, isTrue);
+      expect(databaseOnly.showLaunchParameters, isFalse);
+      expect(parametersOnly.showDatabaseConnection, isFalse);
+      expect(parametersOnly.showLaunchParameters, isTrue);
+    });
+
+    test('accepts documented true values case-insensitively', () {
+      final parsed = LaunchParameters.parse([
+        'SHOW_DB_CONNECTION=YES',
+        'SHOW_LAUNCH_PARAMETERS=1',
+      ]);
+
+      expect(parsed.showDatabaseConnection, isTrue);
+      expect(parsed.showLaunchParameters, isTrue);
+    });
+
+    test('uses the last occurrence of a repeated display flag', () {
+      final parsed = LaunchParameters.parse([
+        'SHOW_LAUNCH_PARAMETERS=true',
+        'SHOW_LAUNCH_PARAMETERS=false',
+      ]);
+
+      expect(parsed.showLaunchParameters, isFalse);
+    });
   });
 }
