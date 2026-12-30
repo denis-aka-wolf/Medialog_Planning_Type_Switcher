@@ -119,9 +119,6 @@ class _FakeBridge implements SqlServerBridge {
         // SQL Server string equality ignores trailing spaces for these values.
         'REFERRAL_DESCRIPTION_MATCH':
             verifiedReferralDescription.trimRight() == expectedDescription.trimRight() ? 1 : 0,
-        'REFERRAL_DESCRIPTION_HEX': verifiedReferralDescription.codeUnits
-            .map((unit) => unit.toRadixString(16).padLeft(2, '0'))
-            .join(),
       }];
     }
     throw StateError('Unexpected SQL in test: $sql');
@@ -264,7 +261,7 @@ void main() {
       expect(bridge.committed, isFalse);
     });
 
-    test('verification query compares description on SQL Server and returns hex diagnostics', () async {
+    test('verification query compares description on SQL Server without binary conversion', () async {
       final bridge = _FakeBridge();
       await save(bridge);
       final verifySql = bridge.statements.firstWhere(
@@ -272,7 +269,7 @@ void main() {
       );
       expect(verifySql, contains('CONVERT(nvarchar(max), D.DESCRIPTION)'));
       expect(verifySql, contains('CONVERT(nvarchar(max), @newExamName)'));
-      expect(verifySql, contains('REFERRAL_DESCRIPTION_HEX'));
+      expect(verifySql, isNot(contains('varbinary')));
       expect(bridge.committed, isTrue);
     });
 
