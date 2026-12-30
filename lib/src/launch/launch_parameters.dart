@@ -58,6 +58,14 @@ class LaunchParameters {
     return null;
   }
 
+  bool _enabled(String name) {
+    final value = valueOf(name)?.trim().toLowerCase();
+    return value == 'true' || value == '1' || value == 'yes';
+  }
+
+  bool get showDatabaseConnection => _enabled('SHOW_DB_CONNECTION');
+  bool get showLaunchParameters => _enabled('SHOW_LAUNCH_PARAMETERS');
+
   String? get server => valueOf('ServerName');
   String? get database => valueOf('DataBase');
   String? get medialogUser => valueOf('user');
