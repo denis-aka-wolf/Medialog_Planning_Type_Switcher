@@ -69,4 +69,4 @@ if (-not (Test-Path $LicensePath) -or
 }
 
 Write-Host "FreeTDS payload verified: $DllPath" -ForegroundColor Green
-Write-Host "Corresponding source archive SHA-256: $ArchiveSha"
+Write-Host "FreeTDS LGPL license text: $LicensePath"
