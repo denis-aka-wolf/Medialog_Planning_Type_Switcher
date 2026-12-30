@@ -155,7 +155,7 @@ class PlanningRepository {
         throw StateError('У записи не определён участник расписания. Изменение невозможно.');
       }
 
-      final eligibleTypes = await loadAvailableExamTypes(subjectId);
+      final eligibleTypes = await loadAvailableExamTypes(subjectId, lockForSave: true);
       if (!eligibleTypes.any((item) => item.id == newExamId)) {
         throw StateError(
           'Выбранный вид направления больше не доступен для этого участника расписания.',
@@ -364,18 +364,22 @@ class PlanningRepository {
 
   /// Mirrors Automedi's fMedExam eligibility query: only exam types assigned
   /// to this planning subject are offered, with role restrictions applied.
-  Future<List<PlanningExamType>> loadAvailableExamTypes(int subjectId) async {
+  Future<List<PlanningExamType>> loadAvailableExamTypes(
+    int subjectId, {
+    bool lockForSave = false,
+  }) async {
+    final lockHint = lockForSave ? ' WITH (HOLDLOCK)' : '';
     final rows = await _bridge.query('''
       SELECT DISTINCT
         E.PL_EXAM_ID,
         E.NAME,
         E.DUREE,
         SE.EXAM_ORDER
-      FROM PL_EXAM E
-      INNER JOIN PL_SUBJ_EXAM SE ON SE.PL_EXAM_ID = E.PL_EXAM_ID
-      INNER JOIN PL_SUBJ S ON S.PL_SUBJ_ID = SE.PL_SUBJ_ID
-      LEFT OUTER JOIN PL_SUROL SR ON SR.PL_SUBJ_ID = S.PL_SUBJ_ID
-      LEFT OUTER JOIN PL_EXROL ER ON ER.PL_EXAM_ID = E.PL_EXAM_ID
+      FROM PL_EXAM E$lockHint
+      INNER JOIN PL_SUBJ_EXAM SE$lockHint ON SE.PL_EXAM_ID = E.PL_EXAM_ID
+      INNER JOIN PL_SUBJ S$lockHint ON S.PL_SUBJ_ID = SE.PL_SUBJ_ID
+      LEFT OUTER JOIN PL_SUROL SR$lockHint ON SR.PL_SUBJ_ID = S.PL_SUBJ_ID
+      LEFT OUTER JOIN PL_EXROL ER$lockHint ON ER.PL_EXAM_ID = E.PL_EXAM_ID
       WHERE SE.PL_SUBJ_ID = @subjectId
         AND E.REC_PLANNING = 1
         AND (SR.PL_ROLE_ID = ER.PL_ROLE_ID OR ER.PL_ROLE_ID IS NULL)
