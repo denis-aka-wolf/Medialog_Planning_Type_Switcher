@@ -72,7 +72,7 @@ class _FakeBridge implements SqlServerBridge {
     if (sql.contains('BACKUP_SCHEMA_OK')) {
       return [{'BACKUP_SCHEMA': 'dbo', 'BACKUP_SCHEMA_OK': 1}];
     }
-    if (sql.contains('INSERT INTO MYMED_PLANNING_BACKUP')) {
+    if (sql.contains('INSERT INTO') && sql.contains('MYMED_PLANNING_BACKUP')) {
       return [{'AFFECTED_ROWS': backupRows}];
     }
     if (sql.contains('UPDATE PLANNING')) {
@@ -117,7 +117,7 @@ void main() {
       expect(bridge.statements.first, 'BEGIN');
       expect(bridge.statements.last, 'COMMIT');
       final backupIndex = bridge.statements.indexWhere(
-        (sql) => sql.contains('INSERT INTO MYMED_PLANNING_BACKUP'),
+        (sql) => sql.contains('INSERT INTO') && sql.contains('MYMED_PLANNING_BACKUP'),
       );
       final updateIndex = bridge.statements.indexWhere(
         (sql) => sql.contains('UPDATE PLANNING'),
@@ -185,7 +185,7 @@ void main() {
       );
 
       expect(bridge.rolledBack, isTrue);
-      expect(bridge.statements.any((sql) => sql.contains('INSERT INTO MYMED_PLANNING_BACKUP')), isFalse);
+      expect(bridge.statements.any((sql) => sql.contains('INSERT INTO') && sql.contains('MYMED_PLANNING_BACKUP')), isFalse);
     });
 
     test('rolls back if the update affects anything other than one row', () async {
