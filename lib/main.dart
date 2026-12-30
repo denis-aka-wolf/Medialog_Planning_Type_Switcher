@@ -49,6 +49,58 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
   bool _connecting = false;
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreSavedConnection());
+  }
+
+  String get _settingsFilePath {
+    final root = Platform.environment['APPDATA'] ??
+        Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path;
+    return [root, 'Medialog', 'PlanningTypeSwitcher', 'connection-settings.json']
+        .join(Platform.pathSeparator);
+  }
+
+  Future<void> _restoreSavedConnection() async {
+    final file = File(_settingsFilePath);
+    if (!await file.exists() || !mounted) return;
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) return;
+      final bridge = await SqlServerBridgeClient.start();
+      try {
+        final protected = decoded['passwordProtected'];
+        final password = protected is String && protected.isNotEmpty
+            ? await bridge.unprotectSecret(protected) : '';
+        final settings = SqlServerSettings(
+          host: widget.parameters.server?.isNotEmpty == true
+              ? widget.parameters.server! : (decoded['server'] as String? ?? ''),
+          database: widget.parameters.database?.isNotEmpty == true
+              ? widget.parameters.database! : (decoded['database'] as String? ?? ''),
+          port: decoded['port'] is int ? decoded['port'] as int : 1433,
+          authentication: decoded['authentication'] == 'sqlServer'
+              ? SqlServerAuthentication.sqlServer : SqlServerAuthentication.windowsCurrent,
+          username: decoded['username'] as String? ?? '',
+          password: password,
+          encrypt: decoded['encrypt'] == true,
+          trustServerCertificate: decoded['trustServerCertificate'] != false,
+          useManagedNetworkingOnWindows: decoded['useManagedNetworkingOnWindows'] == true,
+          allowLegacyTlsLogin: decoded['allowLegacyTlsLogin'] == true,
+          allowLegacyTds42: decoded['allowLegacyTds42'] == true,
+        );
+        await bridge.close();
+        if (settings.host.isNotEmpty && settings.database.isNotEmpty) {
+          await _connect(settings);
+        }
+      } finally {
+        // The temporary bridge is closed before _connect starts the live session.
+      }
+    } catch (error) {
+      if (mounted) setState(() => _connectionError = 'Не удалось восстановить сохранённое подключение: $error');
+    }
+  }
+
+  @override
   void dispose() {
     final bridge = _bridge;
     if (bridge != null) unawaited(bridge.close());
@@ -137,6 +189,22 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
                           const Text('Пользователь Медиалога', style: TextStyle(color: Color(0xFF687586), fontSize: 11)),
                           Text(parameters.medialogUser!, style: const TextStyle(fontWeight: FontWeight.w600)),
                         ]),
+                      ),
+                    if (_serverInfo != null)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 10),
+                        child: Tooltip(
+                          message: 'Подключено к SQL Server',
+                          child: SizedBox(
+                            width: 10, height: 10,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(0xFFFFC533),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     IconButton.filledTonal(
                       tooltip: 'Настройки подключения',
@@ -284,6 +352,12 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
       }
       _port.text = decoded['port']?.toString() ?? _port.text;
       _username.text = decoded['username'] is String ? decoded['username'] as String : '';
+      final protectedPassword = decoded['passwordProtected'];
+      if (protectedPassword is String && protectedPassword.isNotEmpty) {
+        final bridge = await SqlServerBridgeClient.start();
+        try { _password.text = await bridge.unprotectSecret(protectedPassword); }
+        finally { await bridge.close(); }
+      }
       _authentication = decoded['authentication'] == 'sqlServer'
           ? SqlServerAuthentication.sqlServer
           : SqlServerAuthentication.windowsCurrent;
@@ -306,12 +380,19 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
   Future<void> _saveSettings() async {
     final file = File(_settingsFilePath);
     await file.parent.create(recursive: true);
+    var protectedPassword = '';
+    if (_authentication == SqlServerAuthentication.sqlServer && _password.text.isNotEmpty) {
+      final bridge = await SqlServerBridgeClient.start();
+      try { protectedPassword = await bridge.protectSecret(_password.text); }
+      finally { await bridge.close(); }
+    }
     await file.writeAsString(jsonEncode({
       'server': _server.text.trim(),
       'port': int.tryParse(_port.text.trim()) ?? 1433,
       'database': _database.text.trim(),
       'authentication': _authentication.name,
       'username': _username.text,
+      'passwordProtected': protectedPassword,
       'encrypt': _encrypt,
       'trustServerCertificate': _trustCertificate,
       'useManagedNetworkingOnWindows': _useManagedNetworking,
@@ -383,7 +464,7 @@ class _ConnectionSettingsDialogState extends State<_ConnectionSettingsDialog> {
           const SizedBox(height: 12),
           TextField(controller: _username, decoration: const InputDecoration(labelText: 'SQL-логин')),
           const SizedBox(height: 12),
-          TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'SQL-пароль', helperText: 'Пароль не сохраняется в файле настроек.')),
+          TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'SQL-пароль', helperText: 'Пароль хранится в зашифрованном виде средствами Windows DPAPI.')),
         ],
         const Divider(height: 28),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Шифрование соединения'), value: _encrypt, onChanged: (value) => setState(() { _encrypt = value; if (value) { _allowLegacyTlsLogin = false; _allowLegacyTds42 = false; } })),
