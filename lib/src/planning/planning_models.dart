@@ -13,6 +13,9 @@ class PlanningRecord {
     required this.durationText,
     required this.reason,
     required this.comment,
+    required this.referralId,
+    required this.referralCount,
+    required this.planningExamId,
     required this.selectedExamId,
     required this.selectedExamName,
     required this.patientArrived,
@@ -34,6 +37,9 @@ class PlanningRecord {
   final String durationText;
   final String reason;
   final String comment;
+  final int? referralId;
+  final int referralCount;
+  final int? planningExamId;
   final int? selectedExamId;
   final String selectedExamName;
   final bool? patientArrived;
@@ -81,8 +87,11 @@ class PlanningRecord {
       durationText: string('DUREE_TEXT'),
       reason: string('MOTIF'),
       comment: string('COMMENTAIRE'),
-      selectedExamId: integer('PL_EXAM_ID'),
-      selectedExamName: string('EXAM_NAME'),
+      referralId: integer('PATDIREC_ID'),
+      referralCount: integer('REFERRAL_COUNT') ?? 0,
+      planningExamId: integer('PLANNING_PL_EXAM_ID'),
+      selectedExamId: integer('REFERRAL_PL_EXAM_ID'),
+      selectedExamName: string('REFERRAL_EXAM_NAME'),
       patientArrived: boolean('PATIENT_ARRIVEE'),
       cancelled: boolean('CANCELLED'),
       createdAt: row['CREATE_DATE_TIME'],
