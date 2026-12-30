@@ -185,14 +185,51 @@ class _LaunchArgumentsPageState extends State<LaunchArgumentsPage> {
 
 
   Future<void> _loadMedialogUser(SqlServerBridgeClient bridge) async {
-    final login = widget.parameters.medialogUser?.trim();
-    if (login == null || login.isEmpty) return;
+    final login2 = widget.parameters.medialogUser?.trim() ?? '';
     try {
-      final rows = await bridge.query('''
-        SELECT TOP 2 NOM, PRENOM, PATRONYME
-        FROM MEDECINS
-        WHERE LOGIN2 = @medialogUser
-      ''', parameters: {'medialogUser': login});
+      // Automedi resolves the employee using the active SQL login and the
+      // local RM_DATABASES_ID. LOGIN2 is an additional discriminator, not
+      // a standalone user key.
+      final parameters = <String, Object?>{};
+      final login2Predicate = login2.isEmpty
+          ? ''
+          : " AND ISNULL(M.LOGIN2, '') = @medialogUser";
+      if (login2.isNotEmpty) parameters['medialogUser'] = login2;
+
+      var rows = await bridge.query('''
+        SELECT TOP 2
+          M.MEDECINS_ID,
+          M.NOM,
+          M.PRENOM,
+          M.PATRONYME
+        FROM MEDECINS M
+        WHERE M.LOGIN = SUSER_SNAME()
+          AND M.RM_DATABASES_ID = (
+            SELECT TOP 1 RM_DATABASES_ID
+            FROM RM_DATABASES
+            WHERE IS_LOCAL = 1
+          )$login2Predicate
+      ''', parameters: parameters);
+
+      // Automedi retries the lookup without LOGIN2 when the additional
+      // identifier does not produce a match.
+      if (rows.isEmpty && login2.isNotEmpty) {
+        rows = await bridge.query('''
+          SELECT TOP 2
+            M.MEDECINS_ID,
+            M.NOM,
+            M.PRENOM,
+            M.PATRONYME
+          FROM MEDECINS M
+          WHERE M.LOGIN = SUSER_SNAME()
+            AND M.RM_DATABASES_ID = (
+              SELECT TOP 1 RM_DATABASES_ID
+              FROM RM_DATABASES
+              WHERE IS_LOCAL = 1
+            )
+        ''');
+      }
+
       if (!mounted) return;
       if (rows.length == 1) {
         final row = rows.first;
