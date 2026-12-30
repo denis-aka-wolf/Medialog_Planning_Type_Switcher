@@ -35,13 +35,13 @@ bool FlutterWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         if (call.method_name() == "close") {
           PostMessage(GetHandle(), WM_CLOSE, 0, 0);
-          result->Success();
+          result->Success(flutter::EncodableValue());
           return;
         }
         if (call.method_name() == "startDragging") {
           ReleaseCapture();
           SendMessage(GetHandle(), WM_NCLBUTTONDOWN, HTCAPTION, 0);
-          result->Success();
+          result->Success(flutter::EncodableValue());
           return;
         }
         result->NotImplemented();
