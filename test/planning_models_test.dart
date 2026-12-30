@@ -9,6 +9,8 @@ void main() {
         'PL_SUBJ_ID': 1266,
         'SUBJECT_NAME': 'Dr Example',
         'PATIENTS_ID': 70255,
+        'PATIENT_BIRTH_DATE': '1985-04-23T00:00:00',
+        'PATIENT_PHONE': '+7 900 123-45-67',
         'NOM': 'Иванов',
         'PRENOM': 'Иван',
         'PATRONYME': 'Иванович',
@@ -30,6 +32,8 @@ void main() {
       expect(record.subjectName, 'Dr Example');
       expect(record.patientId, 70255);
       expect(record.patientName, 'Иванов Иван Иванович');
+      expect(formatPlanningDate(record.patientBirthDate), '23.04.1985');
+      expect(record.patientPhone, '+7 900 123-45-67');
       expect(record.visitTime, 930);
       expect(record.selectedExamId, 44);
       expect(record.selectedExamName, 'Консультация');
@@ -46,6 +50,8 @@ void main() {
       });
 
       expect(record.patientName, 'Петров');
+      expect(record.patientBirthDate, isNull);
+      expect(record.patientPhone, isEmpty);
       expect(record.selectedExamId, isNull);
       expect(record.selectedExamName, isEmpty);
     });
