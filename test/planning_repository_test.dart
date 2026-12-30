@@ -107,6 +107,10 @@ void main() {
         (sql) => sql.contains('SELECT PL_EXAM_ID') && sql.contains('FROM PLANNING'),
       );
       expect(backupIndex, greaterThan(0));
+      final eligibilitySql = bridge.statements.firstWhere(
+        (sql) => sql.contains('FROM PL_EXAM E'),
+      );
+      expect(eligibilitySql, contains('E.REC_PLANNING = 1'));
       expect(updateIndex, greaterThan(backupIndex));
       expect(verifyIndex, greaterThan(updateIndex));
       expect(
