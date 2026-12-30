@@ -105,14 +105,15 @@ class _FakeBridge implements SqlServerBridge {
       return [{'AFFECTED_ROWS': backupRows}];
     }
     if (sql.contains('UPDATE PATDIREC')) {
-      expect(parameters['newExamName'], 'Exam 20');
+      expect(parameters.containsKey('newExamName'), isFalse);
+      expect(sql, contains('SELECT E.NAME'));
       return [{'AFFECTED_ROWS': referralUpdatedRows}];
     }
     if (sql.contains('UPDATE PLANNING')) {
       return [{'AFFECTED_ROWS': planningUpdatedRows}];
     }
     if (sql.contains('REFERRAL_EXAM_ID')) {
-      final expectedDescription = parameters['newExamName']?.toString() ?? '';
+      const expectedDescription = 'Exam 20';
       return [{
         'REFERRAL_EXAM_ID': verifiedReferralExamId,
         'PLANNING_EXAM_ID': verifiedPlanningExamId,
@@ -167,9 +168,13 @@ void main() {
       );
       expect(referralLookup, contains('PLANNING_CR_ID = @planningId'));
       expect(referralUpdateSql(bridge.statements), contains('PLANNING_CR_ID = @planningId'));
-      expect(referralUpdateSql(bridge.statements), contains('DESCRIPTION = @newExamName'));
-      expect(bridge.statements.firstWhere((sql) => sql.contains('REFERRAL_EXAM_ID')),
-          contains('D.PLANNING_CR_ID = P.PLANNING_ID'));
+      expect(referralUpdateSql(bridge.statements), contains('DESCRIPTION = CONVERT(VARCHAR(MAX)'));
+      expect(referralUpdateSql(bridge.statements), contains('SELECT E.NAME'));
+      expect(referralUpdateSql(bridge.statements), isNot(contains('@newExamName')));
+      final verification = bridge.statements.firstWhere((sql) => sql.contains('REFERRAL_EXAM_ID'));
+      expect(verification, contains('D.PLANNING_CR_ID = P.PLANNING_ID'));
+      expect(verification, contains('CONVERT(nvarchar(max), E.NAME)'));
+      expect(verification, contains('INNER JOIN PL_EXAM E'));
     });
 
     test('accepts a fixed-width referral description with trailing spaces', () async {
